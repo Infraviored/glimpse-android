@@ -1,0 +1,16 @@
+Glimpse for Android is the companion app for the Glimpse Nextcloud app. Find any photo or video in your Nextcloud by what is in it, who is in it, or when it was taken — powered by your own Immich instance.
+
+IMPORTANT: This is a companion app and requires a Nextcloud server with the Glimpse app installed and enabled (https://apps.nextcloud.com/apps/glimpse — server repository: https://github.com/Infraviored/nextcloud-immich-search), connected to an Immich server. The app checks for Glimpse when you log in.
+
+Features:
+- Search by content: Describe what is in the picture (e.g. "beach at sunset"), filter by photos, videos, a person, or a tag.
+- Search inside videos: Find the exact moment inside a video and play it from there.
+- Timeline: Browse all your pictures in year bands with "On this day" memories and a fast year scrubber.
+- People: Browse recognised people, rename, favorite, hide, or merge them, and correct face recognition.
+- Map & Folders: Explore geotagged photos on a map (tiles served through your Nextcloud) or browse your Nextcloud folders.
+- Viewer & Batch actions: Zoom into photos, play videos, view info, share, favorite, download, move, copy, add to albums, tag, or delete to the Nextcloud trash bin.
+- Private area & Sensitive filter: Lock private pictures behind your Nextcloud password, and optionally filter or train sensitive picture detection.
+- Duplicates: Review groups of near-identical pictures and clean them up.
+
+Privacy:
+You log in on your Nextcloud's own Login Flow v2 page in the browser. The app never sees your password; it receives a revocable app password stored encrypted using the Android keystore.
