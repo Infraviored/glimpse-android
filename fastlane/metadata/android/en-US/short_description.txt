@@ -1,0 +1,1 @@
+Search your Nextcloud photos by content and people (requires Glimpse on server)

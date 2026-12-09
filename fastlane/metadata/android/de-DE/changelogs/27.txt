@@ -1,0 +1,3 @@
+- Ordner in Zeitleiste und Suche ausblenden oder gezielt nur einen Ordner anzeigen
+- Ausgeblendete Ordner in den Kontoeinstellungen verwalten
+- Schutzschild-Anzeige und Filterverbesserungen für heikle Bilder

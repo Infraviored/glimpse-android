@@ -1,0 +1,3 @@
+- Hide folders from timeline and search, or filter to show only a specific folder
+- Manage hidden folders in account settings
+- Sensitive picture shield indicator and filter improvements

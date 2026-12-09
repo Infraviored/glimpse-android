@@ -1,11 +1,10 @@
-<h1 align="center">Glimpse for Android</h1>
+<img src="fastlane/metadata/android/en-US/images/icon.png" width="64" height="64" alt="">
 
-<p align="center">
-  <b>Your Nextcloud photos, searchable by what is in them, in your pocket.</b><br>
-  A native Android app for <a href="https://github.com/Infraviored/nextcloud-immich-search">Glimpse</a>,
-  the Nextcloud app that finds photos by content and by the people in them, powered by your own
-  <a href="https://immich.app">Immich</a>.
-</p>
+# Glimpse for Android
+
+Your Nextcloud photos and videos, searchable by what is in them, who is in them, and when they were taken — in your pocket.
+
+> **Requires the Glimpse server app:** Glimpse for Android is a companion app for [Glimpse on Nextcloud](https://apps.nextcloud.com/apps/glimpse) ([server repository](https://github.com/Infraviored/nextcloud-immich-search)), connected to your own [Immich](https://immich.app) instance. The app checks for Glimpse when you log in.
 
 <p align="center">
   <img alt="Android 10+" src="https://img.shields.io/badge/Android-10%2B-3ddc84?logo=android&logoColor=white">
@@ -13,6 +12,14 @@
   <img alt="Needs Glimpse on your Nextcloud" src="https://img.shields.io/badge/needs-Glimpse%20on%20Nextcloud-0082c9?logo=nextcloud&logoColor=white">
   <a href="LICENSE"><img alt="License: AGPL-3.0-or-later" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-2b7de9"></a>
 </p>
+
+## Download
+
+- **GitHub Releases:** [Download the latest signed APK](https://github.com/Infraviored/glimpse-android/releases/latest)
+- **F-Droid:** coming soon
+- **IzzyOnDroid:** coming soon
+
+## Screenshots
 
 <p align="center">
   <img src="docs/screenshots/app-timeline.png" width="24%" alt="Timeline in year bands">
@@ -71,7 +78,8 @@ Nextcloud decides what you may see.
 
 ## Requirements
 
-- **A Nextcloud with the [Glimpse app](https://github.com/Infraviored/nextcloud-immich-search)**
+- **A Nextcloud with the [Glimpse app](https://apps.nextcloud.com/apps/glimpse)**
+  ([server repository](https://github.com/Infraviored/nextcloud-immich-search))
   installed and enabled for you, connected to an Immich server. The app checks this when you
   log in and tells you if Glimpse is missing.
 - **Android 10** or newer.
@@ -79,7 +87,7 @@ Nextcloud decides what you may see.
 ## Install
 
 1. Download the latest APK from
-   [Releases](https://github.com/Infraviored/glimpse-android/releases) and open it on your phone.
+   [Releases](https://github.com/Infraviored/glimpse-android/releases/latest) and open it on your phone.
    Android asks once whether your browser or file manager may install apps.
 2. Open Glimpse and enter your Nextcloud address, e.g. `cloud.example.com`.
 
@@ -106,7 +114,7 @@ echo "sdk.dir=/path/to/android-sdk" > local.properties
 
 - Debug builds install next to release builds as `com.infraviored.glimpse.debug`.
 - Release builds are minified.
-- The APK carries no Google dependency metadata, so it is suitable for F-Droid.
+- The APK carries no Google dependency metadata, so it is suitable for F-Droid (see [docs/FDROID.md](docs/FDROID.md)).
 
 Stack:
 
