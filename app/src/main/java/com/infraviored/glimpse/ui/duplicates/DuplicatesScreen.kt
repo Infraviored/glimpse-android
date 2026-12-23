@@ -56,7 +56,10 @@ import com.infraviored.glimpse.R
 import com.infraviored.glimpse.data.Api
 import com.infraviored.glimpse.data.DuplicateGroup
 import com.infraviored.glimpse.data.DuplicateItem
+import com.infraviored.glimpse.data.Links
+import com.infraviored.glimpse.ui.DeleteSheet
 import com.infraviored.glimpse.ui.LocalApp
+import com.infraviored.glimpse.ui.openNextcloud
 import com.infraviored.glimpse.ui.SensitiveShield
 import com.infraviored.glimpse.ui.components.GlimpseSheet
 import com.infraviored.glimpse.ui.components.PrimaryButton
@@ -221,25 +224,17 @@ fun DuplicatesScreen() {
 
     val group = groups?.firstOrNull { it.id == confirm }
     if (group != null) {
-        val n = vm.toDelete(group).size
-        GlimpseSheet(onDismiss = { confirm = null }) {
-            SheetTitle(pluralStringResource(R.plurals.delete_title, n, n), stringResource(R.string.delete_text))
-            SheetButtons(
-                cancel = stringResource(R.string.cancel),
-                confirm = stringResource(R.string.action_delete),
-                onCancel = { confirm = null },
-                onConfirm = {
-                    confirm = null
-                    vm.resolve(group, onDone = { deleted, done, bad ->
-                        app.deleted = app.deleted + deleted
-                        app.changed()
-                        app.notices.show(
-                            if (bad > 0) context.resources.getQuantityString(R.plurals.transfer_failed, bad, bad, done)
-                            else context.resources.getQuantityString(R.plurals.deleted, done, done),
-                        )
-                    }, onError = { app.notices.show(failed.replace("%s", it)) })
-                },
-            )
+        DeleteSheet(vm.toDelete(group).map { it.toItem() }, onCancel = { confirm = null }) {
+            confirm = null
+            vm.resolve(group, onDone = { deleted, done, bad ->
+                app.deleted = app.deleted + deleted
+                app.changed()
+                app.notices.show(
+                    if (bad > 0) context.resources.getQuantityString(R.plurals.transfer_failed, bad, bad, done)
+                    else context.resources.getQuantityString(R.plurals.deleted, done, done),
+                    context.getString(R.string.open_trash),
+                ) { context.openNextcloud(Links.trash(app.api.account.server)) }
+            }, onError = { app.notices.show(failed.replace("%s", it)) })
         }
     }
 

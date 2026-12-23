@@ -16,7 +16,14 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import com.infraviored.glimpse.data.Links
+import com.infraviored.glimpse.ui.mayUnfavorite
+import com.infraviored.glimpse.ui.openNextcloud
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -38,6 +45,8 @@ import com.infraviored.glimpse.ui.ActionSheets
 import com.infraviored.glimpse.ui.PhotoActions
 import com.infraviored.glimpse.ui.rememberPhotoActions
 
+private const val FAVORITE_LOOKUPS = 30
+
 /** The actions for the chosen pictures, in the order the dock shows them. */
 @Composable
 fun selectionActions(actions: PhotoActions, selection: Selection, items: List<Item>): List<DockAction> {
@@ -58,7 +67,27 @@ fun selectionMore(actions: PhotoActions, selection: Selection, items: List<Item>
     val single = items.singleOrNull { it.fileId in selection.ids }?.takeIf { selection.ids.size == 1 && it.id != null }
     val singleItem = items.singleOrNull { it.fileId in selection.ids }?.takeIf { selection.ids.size == 1 }
     val isRoot = singleItem != null && app.api.pathOf(singleItem).substringBeforeLast('/', "").isEmpty()
-    return listOf(
+    val context = LocalContext.current
+    // Learn which of the chosen are favorites (a handful; more would be a request each)
+    LaunchedEffect(selection.ids) {
+        val unknown = selection.ids.filter { it !in app.favorites }
+        if (unknown.size in 1..FAVORITE_LOOKUPS) {
+            delay(300)
+            for (id in unknown) if (app.loadInfo(id) == null) break
+        }
+    }
+    return listOfNotNull(
+        DockAction(
+            Icons.AutoMirrored.Outlined.OpenInNew,
+            stringResource(R.string.open_in_nextcloud),
+            subtitle = if (singleItem == null) stringResource(R.string.similar_one) else null,
+            enabled = singleItem != null,
+        ) {
+            singleItem?.let { item ->
+                selection.clear()
+                context.openNextcloud(Links.file(app.api.account.server, item.fileId), file = true)
+            }
+        },
         DockAction(
             Icons.Outlined.AutoAwesomeMosaic,
             stringResource(R.string.action_similar),
@@ -103,7 +132,11 @@ fun selectionMore(actions: PhotoActions, selection: Selection, items: List<Item>
         },
         DockAction(Icons.Outlined.PhotoAlbum, stringResource(R.string.action_album)) { actions.albumFor = chosen() },
         DockAction(Icons.Outlined.Sell, stringResource(R.string.action_tag)) { actions.tagFor = chosen() },
-        DockAction(Icons.Outlined.HeartBroken, stringResource(R.string.action_unfavorite)) { actions.favorite(chosen(), on = false); selection.clear() },
+        if (mayUnfavorite(selection.ids, app.favorites)) {
+            DockAction(Icons.Outlined.HeartBroken, stringResource(R.string.action_unfavorite)) { actions.favorite(chosen(), on = false); selection.clear() }
+        } else {
+            null
+        },
         DockAction(Icons.Outlined.Lock, stringResource(R.string.action_private)) { actions.setPrivate(chosen(), on = true) { selection.clear() } },
         DockAction(
             Icons.Outlined.LockOpen,

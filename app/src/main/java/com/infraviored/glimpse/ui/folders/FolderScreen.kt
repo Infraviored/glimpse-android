@@ -17,6 +17,9 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import com.infraviored.glimpse.data.Links
+import com.infraviored.glimpse.ui.openNextcloud
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.Lock
@@ -126,6 +129,14 @@ fun FolderScreen(path: String, asTab: Boolean = false, bottomPadding: Dp = 0.dp)
                     }
                     if (!asTab) {
                         Text(path, style = MaterialTheme.typography.bodySmall, color = glimpse.muted, modifier = Modifier.padding(horizontal = 16.dp))
+                    }
+                    TextButton(
+                        onClick = { context.openNextcloud(Links.folder(app.api.account.server, path)) },
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = glimpse.accentText, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.open_in_nextcloud), style = MaterialTheme.typography.labelLarge, color = glimpse.accentText)
                     }
                     if (folder?.isPrivate == true) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -280,3 +280,26 @@ data class DuplicateGroup(
         return items.maxByOrNull { it.bytes }?.let { setOf(it.fileId) } ?: emptySet()
     }
 }
+
+/** Everything about one file, for the viewer (GET /api/files/{fileId}/info). */
+@Serializable
+data class FileInfo(
+    val fileId: Long,
+    val name: String = "",
+    val path: String = "",
+    val mime: String = "",
+    val size: Long = 0,
+    val favorite: Boolean = false,
+    val date: String? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+    /** Seconds, videos only */
+    val duration: Double? = null,
+    val camera: String? = null,
+    val lens: String? = null,
+    val exposure: String? = null,
+    val lat: Double? = null,
+    val lon: Double? = null,
+    /** "City, Country" */
+    val place: String? = null,
+)

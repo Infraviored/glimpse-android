@@ -19,6 +19,9 @@ internal fun jumpTarget(year: Int?, years: List<Int>, now: Int): Int? {
 /** The list after a jump to [year] starts at the end of that year. */
 internal fun yearEnd(year: Int): String = "${year + 1}-01-01T00:00:00.000Z"
 
+/** The list opened at [day] starts at its end. */
+internal fun dayEnd(day: java.time.LocalDate): String = "${day.plusDays(1)}T00:00:00.000Z"
+
 /**
  * What the list shows: after a jump, the newer pictures loaded so far (oldest first from the
  * server, so turned around) in front of the pictures from the jump point back.

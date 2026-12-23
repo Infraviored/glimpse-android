@@ -61,7 +61,9 @@ Nextcloud decides what you may see.
 - **Folders.** Your Nextcloud folders as galleries.
 - **Viewer.** Zoom into photos and play videos. The picture's folder sits above the actions
   (tap to open it). Below the picture: share, favorite, similar, info and delete; the info sheet shows the date, who is in the photo and its folder, and offers
-  download, move, copy, album and tag.
+  download, move, copy, album and tag. It also shows file name, size, camera and place, and leads
+  to the same day in the timeline, the spot on the map and the file in Nextcloud.
+- **Share** the files themselves, or a public link to one picture.
 - **Do things with many at once.** Select pictures (long-press), then share, favorite, download,
   move or copy them to a folder (with undo), add them to an album, tag them, or delete them
   (they go to the Nextcloud trash bin).

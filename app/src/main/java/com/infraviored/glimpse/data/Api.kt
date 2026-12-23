@@ -122,6 +122,10 @@ class Api(val account: Account) {
     fun fileUrl(item: Item): String {
         val path = pathOf(item)
         if (path.isEmpty() || path == "/") throw ApiException(404, "No file path")
+        return davUrl(path)
+    }
+
+    private fun davUrl(path: String): String {
         val normalized = if (path.startsWith("/")) path else "/$path"
         return "${account.server}/remote.php/dav/files/${enc(userId)}" + normalized.split('/').joinToString("/") { enc(it) }
     }
@@ -177,6 +181,28 @@ class Api(val account: Account) {
     suspend fun faces(assetId: String): Faces = decode(get(appUrl("/api/assets/${enc(assetId)}/faces")))
 
     suspend fun tags(): List<Tag> = decode(get(appUrl("/api/tags") + query("visible" to 1)))
+
+    /** Null when the server has no answer for this file, e.g. a Glimpse older than this route. */
+    suspend fun info(fileId: Long): FileInfo? = try {
+        decode<FileInfo>(get(appUrl("/api/files/$fileId/info")))
+    } catch (e: ApiException) {
+        if (e.code == 404) null else throw e
+    }
+
+    // ---- sharing and folders (Nextcloud's own APIs) ----------------------------------------
+
+    /** The public link of a file: the one it already has, else a new one. */
+    suspend fun shareLink(item: Item): String {
+        val path = pathOf(item)
+        if (path.isEmpty() || path == "/") throw ApiException(404, "No file path")
+        val shares = "${account.server}/ocs/v2.php/apps/files_sharing/api/v1/shares"
+        Shares.existingLink(get(shares + query("format" to "json", "path" to path)), item.fileId)?.let { return it }
+        return Shares.createdLink(post("$shares?format=json", Requests.shareLink(path))) ?: throw ApiException(500, "No link")
+    }
+
+    suspend fun createFolder(path: String) {
+        call(Request.Builder().url(davUrl(path)).method("MKCOL", null).build())
+    }
 
     suspend fun favorite(fileIds: List<Long>, on: Boolean) {
         post(appUrl("/api/files/favorite"), buildJsonObject { putJsonArray("fileIds") { fileIds.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }; put("on", on) })
@@ -397,6 +423,7 @@ class Api(val account: Account) {
                 val message = try {
                     val obj = json.parseToJsonElement(body).jsonObject
                     obj["error"]?.jsonPrimitive?.content ?: obj["message"]?.jsonPrimitive?.content
+                        ?: obj["ocs"]?.jsonObject?.get("meta")?.jsonObject?.get("message")?.jsonPrimitive?.content
                 } catch (e: Exception) {
                     null
                 }

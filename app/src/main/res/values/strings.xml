@@ -60,7 +60,7 @@
     <string name="search_intro">Describe what is in the picture: a beach at sunset, a red bicycle, a birthday cake.</string>
     <string name="search_nothing">Nothing found</string>
     <string name="search_nothing_hint">Try other words, or fewer filters.</string>
-    <string name="search_similar_to">Like the photo from %1$s</string>
+    <string name="search_similar_to">Like %1$s</string>
     <string name="kind_all">All</string>
     <string name="kind_photos">Photos</string>
     <string name="kind_videos">Videos</string>
@@ -72,10 +72,9 @@
     <string name="action_download">Download</string>
     <string name="action_delete">Delete</string>
     <string name="action_info">Info</string>
-    <string name="action_similar">Show similar photos</string>
+    <string name="action_similar">Show similar</string>
     <string name="action_failed">That did not work: %1$s</string>
     <string name="share_too_many">Share at most %1$d at once.</string>
-    <string name="delete_text">They go to the Nextcloud trash bin and can be restored from there.</string>
     <string name="info_people">In this photo</string>
     <string name="video_play">Play</string>
     <string name="video_pause">Pause</string>
@@ -120,10 +119,6 @@
         <item quantity="one">Deleted</item>
         <item quantity="other">%1$d deleted</item>
     </plurals>
-    <plurals name="delete_title">
-        <item quantity="one">Delete this photo?</item>
-        <item quantity="other">Delete %1$d photos?</item>
-    </plurals>
 
     <!-- People management -->
     <string name="action_more">More</string>
@@ -144,7 +139,7 @@
     <string name="not_person_action_hint">Correct the face recognition</string>
     <string name="not_person_title">Not %1$s</string>
     <string name="not_person_other">Someone else</string>
-    <string name="not_person_who">Who is it? Pick or type a new name</string>
+    <string name="not_person_who">Pick or type a name</string>
     <string name="not_person_new">New person “%1$s”</string>
     <string name="not_person_unnamed">Someone I do not want to name now</string>
     <string name="not_person_unnamed_hint">The faces go to one new person without a name.</string>
@@ -182,22 +177,6 @@
     <string name="tag_new">New tag</string>
     <string name="tag_apply">Tag</string>
     <string name="tag_none">No tags yet. Type a new one below.</string>
-    <plurals name="move_title">
-        <item quantity="one">Move %1$d photo</item>
-        <item quantity="other">Move %1$d photos</item>
-    </plurals>
-    <plurals name="copy_title">
-        <item quantity="one">Copy %1$d photo</item>
-        <item quantity="other">Copy %1$d photos</item>
-    </plurals>
-    <plurals name="album_title">
-        <item quantity="one">Add %1$d photo to an album</item>
-        <item quantity="other">Add %1$d photos to an album</item>
-    </plurals>
-    <plurals name="tag_title">
-        <item quantity="one">Tag %1$d photo</item>
-        <item quantity="other">Tag %1$d photos</item>
-    </plurals>
     <plurals name="moved_to">
         <item quantity="one">Moved to %2$s</item>
         <item quantity="other">%1$d moved to %2$s</item>
@@ -258,17 +237,13 @@
     <string name="tab_map">Map</string>
     <string name="map_empty">No pictures with a location yet</string>
     <string name="map_zoom_in">Zoom in</string>
-    <plurals name="map_here">
-        <item quantity="one">%1$s photo here</item>
-        <item quantity="other">%1$s photos here</item>
-    </plurals>
 
     <!-- Duplicates -->
     <string name="duplicates_none">No duplicates found.</string>
     <string name="duplicates_how">Marked pictures are kept, the others go to the trash bin. Tap a picture to look at it.</string>
     <string name="duplicates_keep">Keep</string>
     <string name="duplicates_dismiss">Not duplicates</string>
-    <string name="duplicates_dismiss_text">Immich will forget this group. Both pictures stay in your library.</string>
+    <string name="duplicates_dismiss_text">Glimpse will forget this group. The pictures stay in your library.</string>
     <string name="duplicates_more">Show more</string>
     <plurals name="duplicates_intro">
         <item quantity="one">%1$d group of identical or nearly identical pictures.</item>
@@ -375,4 +350,44 @@
     <string name="hidden_folders_empty">Hide a folder from a picture\'s menu.</string>
     <string name="hidden_folder_remove">Remove</string>
     <string name="hide_folder_root">The main folder cannot be hidden</string>
+
+    <!-- Ways out, info, sharing -->
+    <string name="open_in_nextcloud">Open in Nextcloud</string>
+    <string name="open_trash">Open trash bin</string>
+    <string name="error_no_browser_link">No browser found to open this.</string>
+    <string name="show_day">Show this day in the timeline</string>
+    <string name="show_on_map">Show on the map</string>
+    <string name="info_people_video">In this video</string>
+    <plurals name="send_files">
+        <item quantity="one">Send file</item>
+        <item quantity="other">Send files</item>
+    </plurals>
+    <string name="share_link">Share link</string>
+    <string name="share_link_text">Anyone with the link can open it</string>
+    <string name="offline_hint">Offline: showing what is saved</string>
+    <string name="folder_new">New folder</string>
+    <plurals name="n_photos">
+        <item quantity="one">%1$s photo</item>
+        <item quantity="other">%1$s photos</item>
+    </plurals>
+    <plurals name="n_videos">
+        <item quantity="one">%1$s video</item>
+        <item quantity="other">%1$s videos</item>
+    </plurals>
+    <plurals name="n_items">
+        <item quantity="one">%1$s item</item>
+        <item quantity="other">%1$s items</item>
+    </plurals>
+    <string name="delete_photo_title">Delete this photo?</string>
+    <string name="delete_video_title">Delete this video?</string>
+    <string name="delete_many_title">Delete %1$s?</string>
+    <plurals name="delete_text">
+        <item quantity="one">It goes to the Nextcloud trash bin and can be restored from there.</item>
+        <item quantity="other">They go to the Nextcloud trash bin and can be restored from there.</item>
+    </plurals>
+    <string name="move_title">Move %1$s</string>
+    <string name="copy_title">Copy %1$s</string>
+    <string name="album_title">Add %1$s to an album</string>
+    <string name="tag_title">Tag %1$s</string>
+    <string name="map_here">%1$s here</string>
 </resources>

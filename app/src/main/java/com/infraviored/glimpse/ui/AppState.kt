@@ -90,6 +90,24 @@ class AppState(
         version++
     }
 
+    /** What is known about who is a favorite: from /info and from what was done here. */
+    var favorites by mutableStateOf<Map<Long, Boolean>>(emptyMap())
+
+    /** Details of a file, or null when the server cannot tell; remembers the favorite state. */
+    suspend fun loadInfo(fileId: Long): com.infraviored.glimpse.data.FileInfo? {
+        val before = favorites[fileId]
+        val info = try {
+            api.info(fileId)
+        } catch (e: java.io.IOException) {
+            null
+        } catch (e: kotlinx.serialization.SerializationException) {
+            null
+        } ?: return null
+        // A change made meanwhile is newer than this answer
+        if (favorites[fileId] == before) favorites = favorites + (fileId to info.favorite)
+        return info
+    }
+
     /** Sensitive pictures: the admin allows them (the user can turn them on). */
     var sensitiveAvailable by mutableStateOf(false)
 
@@ -135,6 +153,12 @@ class AppState(
 
     fun duplicates() = navigate(Routes.DUPLICATES)
 
+    /** The timeline, starting at this day. */
+    fun day(date: java.time.LocalDate) = navigate(Routes.day(date))
+
+    /** The map, centred on this spot. */
+    fun map(lat: Double, lon: Double) = navigate(Routes.map(lat, lon))
+
     fun trainSensitive() = navigate(Routes.SENSITIVE)
 }
 
@@ -146,11 +170,15 @@ object Routes {
     const val FOLDER = "folder?path={path}"
     const val DUPLICATES = "duplicates"
     const val SENSITIVE = "sensitive"
+    const val DAY = "day/{date}"
+    const val MAP = "map/{lat}/{lon}"
 
     private fun e(s: String) = android.net.Uri.encode(s)
     fun search(q: String, person: String, similar: String, label: String) =
         "search?q=${e(q)}&person=${e(person)}&similar=${e(similar)}&label=${e(label)}"
     fun person(id: String) = "person/${e(id)}"
+    fun day(date: java.time.LocalDate) = "day/$date"
+    fun map(lat: Double, lon: Double) = "map/$lat/$lon"
     fun folder(path: String) = "folder?path=${e(path)}"
 }
 
