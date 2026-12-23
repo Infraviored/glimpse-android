@@ -968,6 +968,290 @@ def s_offline(w):
         airplane(False)
 
 
+# ------------------------------------------------------------- filters, info sheet, sharing
+
+FILTER_CHIPS = r"Alle|Fotos|Videos"
+
+
+def lens(w):
+    """The search screen with nothing typed and the keyboard away."""
+    w.restart()
+    w.tap("Fotos durchsuchen", "tap the search lens")
+    w.ui.close_keyboard()
+    w.row_y = w.ui.wait("Alle")[0].y
+
+
+def chip(w, pattern):
+    """Tap a filter chip; the row scrolls sideways."""
+    for direction in (None, "left", "left", "right", "right", "right"):
+        if direction:
+            a, b = (0.9, 0.25) if direction == "left" else (0.25, 0.9)
+            shell(f"input swipe {int(w.ui.w * a)} {w.row_y} {int(w.ui.w * b)} {w.row_y} 300")
+            time.sleep(1)
+        found = [n for n in w.ui.find(pattern) if abs(n.y - w.row_y) < 30]
+        if found:
+            w.ui.tap_node(found[0])
+            w.step(f"filter chip '{found[0].label}'")
+            time.sleep(1.5)
+            return
+    raise Missing(f"no filter chip '{pattern}'")
+
+
+def filtered(w, timeout=150):
+    """Filtered results: pictures or the empty state (a cold search takes most of a minute)."""
+    time.sleep(2)
+    end = time.time() + timeout
+    while not (w.ui.find("Nichts gefunden|Laden fehlgeschlagen.*") or w.ui.media()):
+        if time.time() > end:
+            raise Missing(f"no results and no empty state within {timeout}s")
+        time.sleep(3)
+
+
+def pick(w, chip_name, value):
+    """Choose a value in a chip's sheet and close the sheet."""
+    chip(w, chip_name)
+    w.tap(value)
+    time.sleep(1.5)
+    if chip_name == "Farbe":  # the colour sheet stays open for its slider
+        w.ui.back()
+
+
+def s_new_chips(w):
+    lens(w)
+    w.rec.shot("new-chips", "Search: the filter row")
+    shell(f"input swipe {int(w.ui.w * 0.9)} {w.row_y} {int(w.ui.w * 0.1)} {w.row_y} 300")
+    w.rec.shot("new-chips-end", "Search: the filter row, scrolled to the end")
+
+    for name, slug in (("Person", "new-sheet-person"), ("Datum", "new-sheet-date"), ("Ort", "new-sheet-place"),
+                       ("Farbe", "new-sheet-color"), ("Tag", "new-sheet-tag")):
+        def run(name=name, slug=slug):
+            lens(w)
+            chip(w, name)
+            time.sleep(3)
+            w.rec.shot(slug, f"Search: sheet '{name}'")
+            if slug == "new-sheet-date":
+                w.tap("Von")
+                time.sleep(2)
+                w.rec.shot("new-sheet-date-picker", "Search: calendar for 'from'")
+            if slug == "new-sheet-color":
+                w.tap("Blau")
+                time.sleep(2)
+                w.rec.shot("new-sheet-color-chosen", "Search: colour chosen, slider")
+        w.attempt(slug, run)
+
+
+def s_new_results(w):
+    def text_color():
+        w.restart()
+        w.search_for("flower")
+        w.ui.wait_media()
+        w.row_y = w.ui.wait("Alle")[0].y
+        pick(w, "Farbe", "Gelb")
+        filtered(w)
+        w.rec.shot("new-results-text-color", "Search: words plus colour")
+    w.attempt("new-results-text-color", text_color)
+
+    def place():
+        lens(w)
+        pick(w, "Ort", "France")
+        filtered(w)
+        w.rec.shot("new-results-place", "Search: place only")
+    w.attempt("new-results-place", place)
+
+    def date_color():
+        lens(w)
+        pick(w, "Datum", "Letztes Jahr")
+        filtered(w)
+        pick(w, "Farbe", "Blau")
+        filtered(w)
+        w.rec.shot("new-results-date-color", "Search: date plus colour, no words")
+    w.attempt("new-results-date-color", date_color)
+
+    def nothing():
+        lens(w)
+        chip(w, "Favoriten")
+        filtered(w)
+        w.rec.shot("new-empty-favorites", "Search: favourites, none")
+        chip(w, "Datum")
+        w.tap("Letztes Jahr")
+        filtered(w)
+        pick(w, "Farbe", "Türkis")
+        filtered(w)
+        w.rec.shot("new-empty-filters", "Search: empty state naming several filters")
+    w.attempt("new-empty-favorites", nothing)
+
+
+def placed_photo(w):
+    """A photo with a place, from the place filter, open in the viewer."""
+    lens(w)
+    pick(w, "Ort", "Paris, France|France")
+    filtered(w)
+    w.open_tile()
+    w.ui.wait("Info")
+
+
+def open_info(w):
+    w.tap("Info")
+    time.sleep(2)
+    w.ui.wait("In Nextcloud öffnen|Herunterladen", 60)
+    time.sleep(3)
+
+
+def s_new_viewer(w):
+    def info():
+        placed_photo(w)
+        open_info(w)
+        w.rec.shot("new-info-top", "Viewer: info sheet")
+        w.scroll_shots(["new-info-bottom", "new-info-more"], "Info sheet", part=0.4)
+    w.attempt("new-info-top", info)
+
+    for row, slug, screen in (("Diesen Tag in der Zeitleiste zeigen", "new-show-day", "The timeline at that day"),
+                              ("Auf der Karte zeigen", "new-show-map", "The map at that spot")):
+        def run(row=row, slug=slug, screen=screen):
+            placed_photo(w)
+            open_info(w)
+            for _ in range(4):
+                if w.ui.find(row):
+                    break
+                w.ui.swipe_up(0.35)
+            w.tap(row)
+            time.sleep(6)
+            w.rec.shot(slug, screen, settle=45)
+            w.back()
+            time.sleep(2)
+            w.rec.shot(slug + "-back", screen + ": after back")
+        w.attempt(slug, run)
+
+    def video():
+        w.restart()
+        w.open_tile(VIDEO)
+        w.ui.wait("Info")
+        open_info(w)
+        w.rec.shot("new-video-info", "Viewer: info sheet of a video")
+    w.attempt("new-video-info", video)
+
+    for pattern, slug, screen in ((PHOTO, "new-delete-photo", "Delete question, photo (cancelled)"),
+                                  (VIDEO, "new-delete-video", "Delete question, video (cancelled)")):
+        def run(pattern=pattern, slug=slug, screen=screen):
+            w.restart()
+            w.open_tile(pattern)
+            w.tap("Löschen")
+            w.ui.wait("Abbrechen")
+            w.rec.shot(slug, screen)
+            w.tap("Abbrechen")
+        w.attempt(slug, run)
+
+
+def s_new_writes(w):
+    """The only writes of the tool, on the demo account, each undone: a public link and a
+    favourite. Only with --writes."""
+    if not w.writes:
+        raise Missing("writes not allowed: run with --writes")
+
+    def share():
+        if w.api("GET", SHARES)["ocs"]["data"]:
+            raise Missing("the account already has shares: nothing is created or deleted")
+        placed_photo(w)
+        w.tap("Teilen")
+        w.ui.wait("Link teilen")
+        w.rec.shot("new-share-choice", "Viewer: send the file or share a link")
+        try:
+            w.tap("Link teilen")
+            time.sleep(12)
+            w.rec.shot("new-share-link", "The share sheet with the new public link")
+        finally:
+            for share_ in w.api("GET", SHARES)["ocs"]["data"]:
+                w.api("DELETE", f"{SHARES_PATH}/{share_['id']}?format=json")
+                print(f"  deleted share {share_['id']}")
+            left = len(w.api("GET", SHARES)["ocs"]["data"])
+            print(f"  shares left: {left}")
+    w.attempt("new-share-choice", share)
+
+    def favorite():
+        favorites = "/index.php/apps/glimpse/api/search?favorites=1"
+        if w.api("GET", favorites)["items"]:
+            raise Missing("the account already has favourites: left alone")
+        placed_photo(w)
+        try:
+            w.ui.tap_node(w.ui.wait("Favorit")[0])
+            w.step("tap 'Favorit' (on)")
+            time.sleep(4)
+            w.rec.shot("new-favorite-on", "Viewer: favourite on")
+            w.ui.back()
+            w.results()
+            w.select(1)
+            w.tap("Mehr")
+            time.sleep(3)
+            w.rec.shot("new-selection-more", "Selection (one, a favourite or not): 'more' sheet")
+            w.ui.back()
+            w.ui.back()
+            w.open_tile()
+            w.ui.tap_node(w.ui.wait("Favorit")[0])
+            w.step("tap 'Favorit' (off)")
+            time.sleep(4)
+            w.rec.shot("new-favorite-off", "Viewer: favourite off again")
+        finally:
+            left = [i["fileId"] for i in w.api("GET", favorites)["items"]]
+            if left:
+                w.api("POST", "/index.php/apps/glimpse/api/files/favorite", {"fileIds": left, "on": False})
+            print(f"  favourites left: {len(w.api('GET', favorites)['items'])} (undone by the tool: {len(left)})")
+    w.attempt("new-favorite-on", favorite)
+
+
+def s_new_folders(w):
+    def folder():
+        w.open_tab("Ordner")
+        w.tap("Food", "open folder 'Food'")
+        w.ui.wait_media()
+        w.rec.shot("new-folder", "A folder, 'Open in Nextcloud'")
+        w.select(1)
+        w.tap("Mehr")
+        time.sleep(1.5)
+        w.rec.shot("new-folder-selection-more", "Folder: 'more' sheet for one picture")
+        w.tap("In Ordner verschieben …")
+        time.sleep(3)
+        w.rec.shot("new-folder-picker", "Folder picker with 'New folder' (nothing moved)")
+        w.ui.tap_node(w.ui.field())  # its placeholder is not part of the UI tree
+        w.step("tap the new folder's name field")
+        time.sleep(2)
+        w.rec.shot("new-folder-new", "Folder picker: name of the new folder (nothing created)")
+    w.attempt("new-folder", folder)
+
+    def months():
+        w.restart()
+        w.ui.wait_media()
+        month = r"(Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember) 20\d\d"
+        for _ in range(12):
+            if w.ui.find(month):
+                break
+            w.ui.swipe_up(0.5)
+        w.ui.wait(month, 30)
+        w.rec.shot("new-older-months", "Timeline: month headings of earlier years")
+    w.attempt("new-older-months", months)
+
+
+def s_new_offline(w):
+    try:
+        w.restart()
+        w.ui.wait_media()
+        airplane(True)
+        w.step("airplane mode on")
+        time.sleep(3)
+        w.rec.shot("new-offline-hint", "Offline: the hint over cached pictures", settle=20)
+        w.tap("Karte", "tab 'Karte'")
+        time.sleep(8)
+        w.rec.shot("new-map-error", "Offline: map error", settle=30)
+
+        def search():
+            lens(w)
+            chip(w, "Favoriten")
+            time.sleep(6)
+            w.rec.shot("new-offline-search", "Offline: filtered search fails")
+        w.attempt("new-offline-search", search)
+    finally:
+        airplane(False)
+
+
 SECTIONS = [
     (s_timeline, ["timeline", "timeline-scrubber", "timeline-scrolled-1", "timeline-scrolled-2"]),
     (s_account, ["account-sheet", "private-unlock", "sensitive-sheet", "sensitive-sheet-scrolled",
@@ -991,6 +1275,15 @@ SECTIONS = [
                       "viewer-info-ignore-folder", "viewer-share", "viewer-delete", "similar-results"]),
     (s_viewer_video, ["viewer-video", "viewer-video-paused", "viewer-video-info", "viewer-video-info-scrolled"]),
     (s_offline, ["offline-viewer", "offline-timeline", "offline-people", "offline-folders", "offline-map", "offline-search", "offline-start"]),
+    (s_new_chips, ["new-chips", "new-chips-end", "new-sheet-person", "new-sheet-date", "new-sheet-date-picker",
+                   "new-sheet-place", "new-sheet-color", "new-sheet-color-chosen", "new-sheet-tag"]),
+    (s_new_results, ["new-results-text-color", "new-results-place", "new-results-date-color",
+                     "new-empty-favorites", "new-empty-filters"]),
+    (s_new_viewer, ["new-info-top", "new-info-bottom", "new-info-more", "new-show-day", "new-show-day-back",
+                    "new-show-map", "new-show-map-back", "new-video-info", "new-delete-photo", "new-delete-video"]),
+    (s_new_writes, ["new-share-choice", "new-share-link", "new-favorite-on", "new-selection-more", "new-favorite-off"]),
+    (s_new_folders, ["new-folder", "new-folder-selection-more", "new-folder-picker", "new-folder-new", "new-older-months"]),
+    (s_new_offline, ["new-offline-hint", "new-map-error", "new-offline-search"]),
 ]
 LOGIN_SHOTS = ["login", "login-invalid-address"]
 PLAN = LOGIN_SHOTS + [s for _, shots in SECTIONS for s in shots]
@@ -1020,6 +1313,27 @@ def preflight(server, user, password):
                    "filtered. Set it to 'all pictures' and run again.")
         print("WARNING: " + warning)
     return warning, bool(get("/index.php/apps/glimpse/api/status").get("full"))
+
+
+SHARES_PATH = "/ocs/v2.php/apps/files_sharing/api/v1/shares"
+SHARES = SHARES_PATH + "?format=json"
+
+
+def api(server, user, password):
+    token = base64.b64encode(f"{user}:{password}".encode()).decode()
+
+    def call(method, path, body=None):
+        req = urllib.request.Request(server + path, method=method, data=json.dumps(body).encode() if body else None, headers={
+            "Authorization": f"Basic {token}", "OCS-APIRequest": "true", "Accept": "application/json",
+            "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=90) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 429):
+                raise Abort(f"the server answered HTTP {e.code}: stopped")
+            raise
+    return call
 
 
 def fresh_app(args):
@@ -1075,6 +1389,8 @@ def main():
     p.add_argument("--apk", type=Path, default=ROOT / "app/build/outputs/apk/debug/app-debug.apk")
     p.add_argument("--theme", choices=["dark", "light"], default="dark")
     p.add_argument("--blur", action="store_true", help="blur all photos")
+    p.add_argument("--writes", action="store_true",
+                   help="allow the demo account's two writes: a public link and a favourite, both undone")
     p.add_argument("--keep", action="store_true", help="leave the emulator running")
     p.add_argument("--list", action="store_true", help="print the shot names and exit")
     args = p.parse_args()
@@ -1102,6 +1418,7 @@ def main():
         rec = Recorder(ui, args.out, args.only, PLAN)
         w = Walk(ui, rec)
         w.admin, rec.warning = admin, warning
+        w.writes, w.api = args.writes, api(args.server, args.user, password)
         login(w, args, password)
         for section, shots in SECTIONS:
             todo = [s for s in shots if rec.wanted(s)]
