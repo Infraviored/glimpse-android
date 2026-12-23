@@ -60,6 +60,9 @@ class Api(val account: Account) {
         .addInterceptor(AuthInterceptor())
         .build()
 
+    /** A search nobody asked before can take the server most of a minute. */
+    private val searchHttp by lazy { http.newBuilder().readTimeout(90, TimeUnit.SECONDS).build() }
+
     private fun isOwn(url: HttpUrl) = url.host == server.host && url.port == server.port && url.scheme == server.scheme
 
     private inner class AuthInterceptor : Interceptor {
@@ -157,9 +160,25 @@ class Api(val account: Account) {
         similar: String = "",
         tag: String = "",
         seen: Int = 0,
+        filters: SearchFilters = SearchFilters(),
     ): Page = decode(
-        get(appUrl("/api/search") + query("q" to q, "page" to page, "person" to person, "type" to type, "similar" to similar, "tag" to tag, "seen" to seen)),
+        call(
+            Request.Builder().header("Accept", "application/json").url(
+                appUrl("/api/search") + query(
+                    "q" to q, "page" to page, "person" to person, "type" to type, "similar" to similar, "tag" to tag, "seen" to seen,
+                    *filters.params().toTypedArray(),
+                ),
+            ).build(),
+            searchHttp,
+        ),
     )
+
+    /** Null from a Glimpse older than the search filters. */
+    suspend fun places(): List<Place>? = try {
+        decode<List<Place>>(get(appUrl("/api/places")))
+    } catch (e: ApiException) {
+        if (e.code == 404) null else throw e
+    }
 
     /**
      * Lets Immich load its search model before the first search (it unloads after idle time,
@@ -416,8 +435,8 @@ class Api(val account: Account) {
         return call(builder.build())
     }
 
-    private suspend fun call(request: Request): String = withContext(Dispatchers.IO) {
-        http.newCall(request).execute().use { response ->
+    private suspend fun call(request: Request, client: OkHttpClient = http): String = withContext(Dispatchers.IO) {
+        client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 val message = try {

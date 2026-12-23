@@ -281,6 +281,10 @@ data class DuplicateGroup(
     }
 }
 
+/** A place pictures were taken (GET /api/places); [key] goes into the search. */
+@Serializable
+data class Place(val key: String, val name: String = "", val count: Int = 0)
+
 /** Everything about one file, for the viewer (GET /api/files/{fileId}/info). */
 @Serializable
 data class FileInfo(

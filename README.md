@@ -48,7 +48,8 @@ Nextcloud decides what you may see.
 ## Features
 
 - **Search by content.** The search lens sits at the bottom of every screen. Describe what is in
-  the picture, narrow the results to photos, videos, a person or a tag, and come back to recent
+  the picture, narrow the results to photos, videos, a person, a tag, a date, a place, your
+  favorites or a colour (the last four need a recent Glimpse server), and come back to recent
   searches.
 - **Search inside videos.** With "Search inside videos" on in Glimpse, a search also finds the
   moment in a video: the result shows that still with its time, and the video plays from there.
