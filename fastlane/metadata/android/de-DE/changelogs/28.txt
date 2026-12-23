@@ -1,0 +1,5 @@
+- Foto, Ordner und Papierkorb in Nextcloud öffnen
+- Vom Foto zum Tag in der Zeitleiste oder zum Ort auf der Karte
+- Suche nach Datum, Ort, Favoriten und Farbe eingrenzen
+- Öffentlichen Link teilen
+- Offline-Hinweis, Jahr bei älteren Monaten, Favoriten wieder entfernen

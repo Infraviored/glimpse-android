@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -135,6 +136,8 @@ fun activeFilterNames(vm: SearchVm): List<String> = listOfNotNull(
     colorLabel(vm),
 )
 
+private class RowFilter(val key: String, val set: Boolean, val pill: @Composable () -> Unit)
+
 /** The row under the field: type, person, tag, date, place, favourites, colour. */
 @Composable
 fun FilterRow(vm: SearchVm) {
@@ -147,54 +150,48 @@ fun FilterRow(vm: SearchVm) {
     val date = dateLabel(vm)
     val place = placeLabel(vm)
     val color = colorLabel(vm)
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(Kind.entries) { k ->
-            FilterPill(stringResource(k.label), selected = vm.kind == k, onClick = { vm.kind = k; vm.run() })
-        }
+    val filters = buildList<RowFilter> {
         if (vm.person != null || vm.people.isNotEmpty()) {
-            item("person") {
+            add(RowFilter("person", set = vm.person != null) {
                 FilterPill(
                     vm.person?.name ?: stringResource(R.string.filter_person),
                     selected = vm.person != null,
                     onClick = { open(FilterSheet.Person) },
                     onClear = vm.person?.let { { vm.person = null; vm.run() } },
                 )
-            }
+            })
         }
         if (vm.tag != null || vm.tags.isNotEmpty()) {
-            item("tag") {
+            add(RowFilter("tag", set = vm.tag != null) {
                 FilterPill(
                     vm.tag?.let { "#${it.name}" } ?: stringResource(R.string.filter_tag),
                     selected = vm.tag != null,
                     onClick = { open(FilterSheet.Tag) },
                     onClear = vm.tag?.let { { vm.tag = null; vm.run() } },
                 )
-            }
+            })
         }
         // A Glimpse older than these filters has none of them
-        if (vm.olderServer) return@LazyRow
-        item("date") {
+        if (vm.olderServer) return@buildList
+        add(RowFilter("date", set = date != null) {
             FilterPill(
                 date ?: stringResource(R.string.filter_date),
                 selected = date != null,
                 onClick = { open(FilterSheet.Date) },
                 onClear = date?.let { { vm.change(vm.filters.copy(after = null, before = null)) } },
             )
-        }
+        })
         if (vm.filters.place.isNotEmpty() || vm.places?.isEmpty() != true) {
-            item("place") {
+            add(RowFilter("place", set = place != null) {
                 FilterPill(
                     place ?: stringResource(R.string.filter_place),
                     selected = place != null,
                     onClick = { open(FilterSheet.Place) },
                     onClear = place?.let { { vm.change(vm.filters.copy(place = "")) } },
                 )
-            }
+            })
         }
-        item("favorites") {
+        add(RowFilter("favorites", set = vm.filters.favorites) {
             val on = vm.filters.favorites
             FilterPill(
                 stringResource(R.string.filter_favorites),
@@ -202,8 +199,8 @@ fun FilterRow(vm: SearchVm) {
                 onClick = { vm.change(vm.filters.copy(favorites = !on)) },
                 onClear = if (on) ({ vm.change(vm.filters.copy(favorites = false)) }) else null,
             )
-        }
-        item("color") {
+        })
+        add(RowFilter("color", set = color != null) {
             FilterPill(
                 color ?: stringResource(R.string.filter_color),
                 selected = color != null,
@@ -211,7 +208,22 @@ fun FilterRow(vm: SearchVm) {
                 onClick = { open(FilterSheet.Color) },
                 onClear = color?.let { { vm.change(vm.filters.copy(color = "", colorWeight = com.infraviored.glimpse.data.SearchFilters.DEFAULT_WEIGHT)) } },
             )
+        })
+    }
+    // What is set comes first, so it is never cut off at the edge
+    val (set, unset) = filters.partition { it.set }
+    val state = rememberLazyListState()
+    LaunchedEffect(set.map { it.key }) { state.animateScrollToItem(0) }
+    LazyRow(
+        state = state,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(set, key = { it.key }) { it.pill() }
+        items(Kind.entries) { k ->
+            FilterPill(stringResource(k.label), selected = vm.kind == k, onClick = { vm.kind = k; vm.run() })
         }
+        items(unset, key = { it.key }) { it.pill() }
     }
 
     val close = { sheet = null }
@@ -309,6 +321,7 @@ private fun DateSheet(vm: SearchVm, onDismiss: () -> Unit) {
         FlowRow(
             Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             yearChoices(vm.years, thisYear).forEach { year ->
                 val label = when (year) {
