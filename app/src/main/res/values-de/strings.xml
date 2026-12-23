@@ -65,6 +65,7 @@
     <string name="filter_color">Farbe</string>
     <string name="filter_this_year">Dieses Jahr</string>
     <string name="filter_last_year">Letztes Jahr</string>
+    <string name="filter_pick_day">Tag wählen</string>
     <string name="filter_from">Von</string>
     <string name="filter_to">Bis</string>
     <string name="filter_from_date">Ab %1$s</string>

@@ -328,7 +328,7 @@ private fun DateSheet(vm: SearchVm, onDismiss: () -> Unit) {
         }
     }
     picking?.let { from ->
-        DayPicker(if (from) vm.filters.after else vm.filters.before, onDismiss = { picking = null }) { day ->
+        DayPicker(stringResource(if (from) R.string.filter_from else R.string.filter_to), if (from) vm.filters.after else vm.filters.before, onDismiss = { picking = null }) { day ->
             picking = null
             vm.change(if (from) vm.filters.range(day, vm.filters.before) else vm.filters.range(vm.filters.after, day))
         }
@@ -355,7 +355,7 @@ private fun DateField(label: String, day: LocalDate?, onPick: () -> Unit, onClea
 /** Material's calendar; it counts days as UTC midnights. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DayPicker(initial: LocalDate?, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+private fun DayPicker(label: String, initial: LocalDate?, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
     val state = rememberDatePickerState(initialSelectedDateMillis = initial?.atStartOfDay()?.toInstant(ZoneOffset.UTC)?.toEpochMilli())
     DatePickerDialog(
         onDismissRequest = onDismiss,
@@ -367,7 +367,21 @@ private fun DayPicker(initial: LocalDate?, onDismiss: () -> Unit, onPick: (Local
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     ) {
-        DatePicker(state)
+        // Our own heading: Material's German one ("Ausgewähltes Datum") does not fit
+        val format = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
+        val chosen = state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().format(format) }
+        DatePicker(
+            state,
+            title = { Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
+            headline = {
+                Text(
+                    chosen ?: stringResource(R.string.filter_pick_day),
+                    style = MaterialTheme.typography.headlineSmall,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 24.dp, end = 12.dp, bottom = 12.dp),
+                )
+            },
+        )
     }
 }
 

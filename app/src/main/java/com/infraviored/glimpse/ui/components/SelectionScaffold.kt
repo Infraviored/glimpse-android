@@ -58,6 +58,12 @@ fun selectionActions(actions: PhotoActions, selection: Selection, items: List<It
     )
 }
 
+/**
+ * "Show similar" needs the picture's asset id, which the folder list does not carry: with such
+ * a picture chosen the row is left out. With none or several chosen it says "choose one".
+ */
+fun offersSimilar(single: Item?): Boolean = single == null || single.id != null
+
 /** The further actions, behind the dock's "more" button. */
 @Composable
 fun selectionMore(actions: PhotoActions, selection: Selection, items: List<Item>): List<DockAction> {
@@ -88,16 +94,20 @@ fun selectionMore(actions: PhotoActions, selection: Selection, items: List<Item>
                 context.openNextcloud(Links.file(app.api.account.server, item.fileId), file = true)
             }
         },
-        DockAction(
-            Icons.Outlined.AutoAwesomeMosaic,
-            stringResource(R.string.action_similar),
-            subtitle = if (single == null) stringResource(R.string.similar_one) else null,
-            enabled = single != null,
-        ) {
-            single?.let { item ->
-                selection.clear()
-                app.search(similar = item.id!!, label = item.taken?.let { com.infraviored.glimpse.ui.longDate(it) } ?: item.name)
+        if (offersSimilar(singleItem)) {
+            DockAction(
+                Icons.Outlined.AutoAwesomeMosaic,
+                stringResource(R.string.action_similar),
+                subtitle = if (single == null) stringResource(R.string.similar_one) else null,
+                enabled = single != null,
+            ) {
+                single?.let { item ->
+                    selection.clear()
+                    app.search(similar = item.id!!, label = item.taken?.let { com.infraviored.glimpse.ui.longDate(it) } ?: item.name)
+                }
             }
+        } else {
+            null
         },
         DockAction(Icons.Outlined.Download, stringResource(R.string.action_download)) { actions.download(chosen()); selection.clear() },
         DockAction(Icons.AutoMirrored.Outlined.DriveFileMove, stringResource(R.string.action_move)) { actions.pickFolder(chosen(), copy = false) },
