@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
 import com.infraviored.glimpse.R
 import com.infraviored.glimpse.data.Api
+import com.infraviored.glimpse.data.Done
 import com.infraviored.glimpse.data.Item
 import com.infraviored.glimpse.data.Links
 import com.infraviored.glimpse.data.errorText
@@ -344,9 +345,20 @@ class PhotoActions(
     fun delete(items: List<Item>, onDone: () -> Unit = {}) {
         scope.launch {
             try {
-                api.delete(items.map { it.fileId })
-                app.deleted = app.deleted + items.map { it.fileId }
-                app.notices.show(context.resources.getQuantityString(R.plurals.deleted, items.size, items.size), context.getString(R.string.open_trash)) {
+                val ids = items.map { it.fileId }
+                val result = api.delete(ids)
+                val gone = deletedIds(ids, result)
+                if (gone.isEmpty()) {
+                    app.notices.show(context.resources.getQuantityString(R.plurals.transfer_failed, result.failed.size, result.failed.size, result.done))
+                    return@launch
+                }
+                app.deleted = app.deleted + gone
+                val text = if (result.failed.isNotEmpty()) {
+                    context.resources.getQuantityString(R.plurals.transfer_failed, result.failed.size, result.failed.size, result.done)
+                } else {
+                    context.resources.getQuantityString(R.plurals.deleted, gone.size, gone.size)
+                }
+                app.notices.show(text, context.getString(R.string.open_trash)) {
                     context.openNextcloud(Links.trash(api.account.server))
                 }
                 onDone()
@@ -390,6 +402,9 @@ class PhotoActions(
         const val MAX_SHARE = 50
     }
 }
+
+/** What a delete really removed: all that was asked for but what the server names as failed. */
+fun deletedIds(requested: List<Long>, result: Done): Set<Long> = requested.toSet() - result.failed.map { it.fileId }.toSet()
 
 @Composable
 fun rememberPhotoActions(): PhotoActions {
