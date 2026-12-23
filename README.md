@@ -126,6 +126,26 @@ Stack:
 The app only uses Glimpse's JSON API (`/apps/glimpse/api/…`) and Nextcloud's login and WebDAV
 endpoints. Thumbnails come through Glimpse, which checks permissions on the server.
 
+## Screenshots of every screen
+
+`tools/shots/shots.py` installs the debug build into a headless emulator, walks through the app and
+writes numbered PNGs and an `index.md` (file, screen, taps that led there, problems seen), for
+usability reviews. It needs Python 3, the Android SDK with the `android-36` `google_apis` x86_64
+image, KVM and an account to log in with.
+
+```bash
+./gradlew assembleDebug
+tools/shots/shots.py --password-file <file with an app password> --user <user> --server <url> --out <folder>
+tools/shots/shots.py ... --only viewer --only search   # just the shots with these names (--list shows all)
+```
+
+- It creates its own AVD `glimpse-ux` on port 5584 (2 cores, 2 GB) and shuts it down at the end
+  (`--keep` leaves it running). `--theme light`, `--blur` (blur all photos).
+- The login goes through the debug build's `files/debug-account`; release builds do not have it.
+- It only looks: actions that change data are never tapped, questions are photographed and left.
+  Server settings that hide pictures (sensitive pictures mode) are reported, not changed.
+- Text in `<folder>/notes.json` (`{"shot-name": "what is wrong"}`) is added to the problems column.
+
 ## License
 
 AGPL-3.0-or-later, like Glimpse itself. The Bricolage Grotesque font is under the SIL Open Font
