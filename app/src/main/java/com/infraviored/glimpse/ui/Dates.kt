@@ -31,7 +31,8 @@ fun byMonth(items: List<Item>, unknown: String, locale: Locale = Locale.getDefau
         var j = i + 1
         while (j < items.size && items[j].taken?.let(YearMonth::from) == ym) j++
         val title = ym?.month?.getDisplayName(TextStyle.FULL_STANDALONE, locale)
-            ?.replaceFirstChar { it.titlecase(locale) } ?: unknown
+            ?.replaceFirstChar { it.titlecase(locale) }
+            ?.let { if (ym.year != thisYear) "$it ${ym.year}" else it } ?: unknown
         val band = ym?.year?.takeIf { it != prevYear }
         val n = seen.merge("$ym", 1, Int::plus)!!
         out += Section(if (n == 1) "$ym" else "$ym#$n", title, items.subList(i, j).toList(), band)

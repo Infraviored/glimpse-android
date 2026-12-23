@@ -60,6 +60,9 @@ class Api(val account: Account) {
         .addInterceptor(AuthInterceptor())
         .build()
 
+    /** A search nobody asked before can take the server most of a minute. */
+    private val searchHttp by lazy { http.newBuilder().readTimeout(90, TimeUnit.SECONDS).build() }
+
     private fun isOwn(url: HttpUrl) = url.host == server.host && url.port == server.port && url.scheme == server.scheme
 
     private inner class AuthInterceptor : Interceptor {
@@ -122,6 +125,10 @@ class Api(val account: Account) {
     fun fileUrl(item: Item): String {
         val path = pathOf(item)
         if (path.isEmpty() || path == "/") throw ApiException(404, "No file path")
+        return davUrl(path)
+    }
+
+    private fun davUrl(path: String): String {
         val normalized = if (path.startsWith("/")) path else "/$path"
         return "${account.server}/remote.php/dav/files/${enc(userId)}" + normalized.split('/').joinToString("/") { enc(it) }
     }
@@ -153,9 +160,25 @@ class Api(val account: Account) {
         similar: String = "",
         tag: String = "",
         seen: Int = 0,
+        filters: SearchFilters = SearchFilters(),
     ): Page = decode(
-        get(appUrl("/api/search") + query("q" to q, "page" to page, "person" to person, "type" to type, "similar" to similar, "tag" to tag, "seen" to seen)),
+        call(
+            Request.Builder().header("Accept", "application/json").url(
+                appUrl("/api/search") + query(
+                    "q" to q, "page" to page, "person" to person, "type" to type, "similar" to similar, "tag" to tag, "seen" to seen,
+                    *filters.params().toTypedArray(),
+                ),
+            ).build(),
+            searchHttp,
+        ),
     )
+
+    /** Null from a Glimpse older than the search filters. */
+    suspend fun places(): List<Place>? = try {
+        decode<List<Place>>(get(appUrl("/api/places")))
+    } catch (e: ApiException) {
+        if (e.code == 404) null else throw e
+    }
 
     /**
      * Lets Immich load its search model before the first search (it unloads after idle time,
@@ -177,6 +200,28 @@ class Api(val account: Account) {
     suspend fun faces(assetId: String): Faces = decode(get(appUrl("/api/assets/${enc(assetId)}/faces")))
 
     suspend fun tags(): List<Tag> = decode(get(appUrl("/api/tags") + query("visible" to 1)))
+
+    /** Null when the server has no answer for this file, e.g. a Glimpse older than this route. */
+    suspend fun info(fileId: Long): FileInfo? = try {
+        decode<FileInfo>(get(appUrl("/api/files/$fileId/info")))
+    } catch (e: ApiException) {
+        if (e.code == 404) null else throw e
+    }
+
+    // ---- sharing and folders (Nextcloud's own APIs) ----------------------------------------
+
+    /** The public link of a file: the one it already has, else a new one. */
+    suspend fun shareLink(item: Item): String {
+        val path = pathOf(item)
+        if (path.isEmpty() || path == "/") throw ApiException(404, "No file path")
+        val shares = "${account.server}/ocs/v2.php/apps/files_sharing/api/v1/shares"
+        Shares.existingLink(get(shares + query("format" to "json", "path" to path)), item.fileId)?.let { return it }
+        return Shares.createdLink(post("$shares?format=json", Requests.shareLink(path))) ?: throw ApiException(500, "No link")
+    }
+
+    suspend fun createFolder(path: String) {
+        call(Request.Builder().url(davUrl(path)).method("MKCOL", null).build())
+    }
 
     suspend fun favorite(fileIds: List<Long>, on: Boolean) {
         post(appUrl("/api/files/favorite"), buildJsonObject { putJsonArray("fileIds") { fileIds.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }; put("on", on) })
@@ -390,13 +435,14 @@ class Api(val account: Account) {
         return call(builder.build())
     }
 
-    private suspend fun call(request: Request): String = withContext(Dispatchers.IO) {
-        http.newCall(request).execute().use { response ->
+    private suspend fun call(request: Request, client: OkHttpClient = http): String = withContext(Dispatchers.IO) {
+        client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 val message = try {
                     val obj = json.parseToJsonElement(body).jsonObject
                     obj["error"]?.jsonPrimitive?.content ?: obj["message"]?.jsonPrimitive?.content
+                        ?: obj["ocs"]?.jsonObject?.get("meta")?.jsonObject?.get("message")?.jsonPrimitive?.content
                 } catch (e: Exception) {
                     null
                 }

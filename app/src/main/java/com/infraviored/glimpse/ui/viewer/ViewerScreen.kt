@@ -34,6 +34,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Map
+import com.infraviored.glimpse.data.FileInfo
+import com.infraviored.glimpse.data.Links
+import com.infraviored.glimpse.ui.detailLines
+import com.infraviored.glimpse.ui.openNextcloud
 import androidx.compose.material.icons.outlined.AutoAwesomeMosaic
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
@@ -122,6 +130,9 @@ fun ViewerScreen() {
     val current = items.getOrNull(pager.currentPage) ?: items.last()
     var chrome by remember { mutableStateOf(true) }
     var info by remember { mutableStateOf(false) }
+    // What the server knows about the file on screen: details and whether it is a favorite
+    var details by remember(current.fileId) { mutableStateOf<FileInfo?>(null) }
+    LaunchedEffect(current.fileId, app.version) { details = app.loadInfo(current.fileId) }
     val actions = rememberPhotoActions()
     val scope = rememberCoroutineScope()
     val dismiss = remember { Animatable(0f) }
@@ -201,7 +212,11 @@ fun ViewerScreen() {
                 actions =
                 listOfNotNull(
                     BarAction(Icons.Outlined.Share, stringResource(R.string.action_share)) { actions.share(listOf(current)) },
-                    BarAction(Icons.Outlined.FavoriteBorder, stringResource(R.string.action_favorite)) { actions.favorite(listOf(current)) },
+                    (app.favorites[current.fileId] == true).let { favorite ->
+                        BarAction(if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, stringResource(R.string.action_favorite), on = favorite) {
+                            actions.favorite(listOf(current), !favorite)
+                        }
+                    },
                     BarAction(Icons.Outlined.AutoAwesomeMosaic, stringResource(R.string.action_similar_short), enabled = current.id != null) {
                         current.id?.let { app.search(similar = it, label = current.taken?.let { t -> longDate(t) } ?: current.name) }
                     },
@@ -221,7 +236,7 @@ fun ViewerScreen() {
         }
     }
 
-    if (info) InfoSheet(current, actions, onDismiss = { info = false }, onCloseViewer = { close() })
+    if (info) InfoSheet(current, details, actions, onDismiss = { info = false }, onCloseViewer = { close() })
 }
 
 @Composable
@@ -348,7 +363,7 @@ private fun BottomBar(folder: String, onFolder: () -> Unit, actions: List<BarAct
 /** When and where it was taken, who is in it, and what to do from here. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InfoSheet(item: Item, actions: PhotoActions, onDismiss: () -> Unit, onCloseViewer: () -> Unit = {}) {
+private fun InfoSheet(item: Item, details: FileInfo?, actions: PhotoActions, onDismiss: () -> Unit, onCloseViewer: () -> Unit = {}) {
     val app = LocalApp.current
     var faces by remember(item.fileId) { mutableStateOf<Faces?>(null) }
     LaunchedEffect(item.fileId) {
@@ -357,6 +372,7 @@ private fun InfoSheet(item: Item, actions: PhotoActions, onDismiss: () -> Unit, 
     val path = app.api.pathOf(item)
     val folder = path.substringBeforeLast('/', "").ifEmpty { "/" }
     var ignoring by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
@@ -365,9 +381,15 @@ private fun InfoSheet(item: Item, actions: PhotoActions, onDismiss: () -> Unit, 
                 Text(shortTime(taken), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(16.dp))
             }
+            details?.let { d ->
+                detailLines(d).forEach {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(16.dp))
+            }
             val known = faces?.faces.orEmpty().filter { it.personId != null && it.known }.distinctBy { it.personId }
             if (known.isNotEmpty()) {
-                Text(stringResource(R.string.info_people), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(if (item.isVideo) R.string.info_people_video else R.string.info_people), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(10.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(known, key = { it.id }) { face ->
@@ -392,6 +414,18 @@ private fun InfoSheet(item: Item, actions: PhotoActions, onDismiss: () -> Unit, 
                     }
                 }
                 Spacer(Modifier.height(16.dp))
+            }
+            SheetRow(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_nextcloud), null) {
+                onDismiss()
+                context.openNextcloud(Links.file(app.api.account.server, item.fileId), file = true)
+            }
+            item.taken?.let { taken ->
+                SheetRow(Icons.Outlined.CalendarMonth, stringResource(R.string.show_day), null) { onDismiss(); app.day(taken.toLocalDate()) }
+            }
+            val lat = details?.lat
+            val lon = details?.lon
+            if (lat != null && lon != null) {
+                SheetRow(Icons.Outlined.Map, stringResource(R.string.show_on_map), null) { onDismiss(); app.map(lat, lon) }
             }
             SheetRow(Icons.Outlined.FolderOpen, stringResource(R.string.show_only_this_folder), folder) { onDismiss(); app.folder(folder) }
             if (folder != "/") {

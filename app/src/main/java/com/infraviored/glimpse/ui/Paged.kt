@@ -35,12 +35,15 @@ class Paged(
 
     private var next: Int? = 1
     private var job: Job? = null
+    /** Counts the reloads: a request dropped by one may still end later, with an error of its own. */
+    private var generation = 0
 
     val hasMore: Boolean get() = next != null
 
     fun loadMore() {
         val page = next ?: return
         if (job?.isActive == true) return
+        val mine = generation
         job = scope.launch {
             loading = true
             error = null
@@ -54,6 +57,7 @@ class Paged(
                 while (result.items.isEmpty() && result.nextPage != null && ++empty < EMPTY_PAGES) {
                     result = fetch(result.nextPage!!, items.size)
                 }
+                if (mine != generation) return@launch
                 // A video can come again on a later page, found by another of its stills; the
                 // grid needs every file once (a key twice crashes it)
                 val shown = items.mapTo(HashSet()) { it.fileId }
@@ -67,9 +71,9 @@ class Paged(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "page $page failed after ${System.currentTimeMillis() - started} ms", e)
-                error = errorText(e)
+                if (mine == generation) error = errorText(e)
             } finally {
-                loading = false
+                if (mine == generation) loading = false
             }
         }
     }
@@ -81,6 +85,7 @@ class Paged(
 
     /** Empty again, nothing asked yet. */
     fun reset() {
+        generation++
         job?.cancel()
         job = null
         items = emptyList()

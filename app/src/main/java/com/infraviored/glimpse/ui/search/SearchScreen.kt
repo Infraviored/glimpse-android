@@ -38,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,6 +66,8 @@ import coil3.compose.AsyncImage
 import com.infraviored.glimpse.R
 import com.infraviored.glimpse.data.Api
 import com.infraviored.glimpse.data.Person
+import com.infraviored.glimpse.data.Place
+import com.infraviored.glimpse.data.SearchFilters
 import com.infraviored.glimpse.data.Tag
 import com.infraviored.glimpse.ui.SensitiveShield
 import com.infraviored.glimpse.ui.photoBlur
@@ -73,12 +76,14 @@ import com.infraviored.glimpse.ui.Paged
 import com.infraviored.glimpse.ui.Section
 import com.infraviored.glimpse.ui.components.LensMark
 import com.infraviored.glimpse.ui.components.PhotoGrid
+import com.infraviored.glimpse.ui.components.QuietButton
 import com.infraviored.glimpse.ui.components.Selection
 import com.infraviored.glimpse.ui.rememberPhotoActions
 import com.infraviored.glimpse.ui.components.DockAction
 import com.infraviored.glimpse.ui.components.SelectionScaffold
 import com.infraviored.glimpse.ui.loadInto
 import com.infraviored.glimpse.ui.theme.glimpse
+import kotlinx.coroutines.Job
 
 /** Kinds of media the results can be narrowed to; the value is Glimpse's "type". */
 enum class Kind(val value: String, val label: Int) {
@@ -102,6 +107,19 @@ class SearchVm(
     var person by mutableStateOf<Person?>(null)
     var tag by mutableStateOf<Tag?>(null)
     var kind by mutableStateOf(Kind.All)
+    var filters by mutableStateOf(SearchFilters())
+        private set
+    /** Null until /api/places has answered */
+    var places by mutableStateOf<List<Place>?>(null)
+        private set
+    var placesError by mutableStateOf<String?>(null)
+        private set
+    /** The server has no /api/places: it is older than these filters */
+    var olderServer by mutableStateOf(false)
+        private set
+    var years by mutableStateOf<List<Int>>(emptyList())
+        private set
+    private var placesJob: Job? = null
     var people by mutableStateOf<List<Person>>(emptyList())
         private set
     var tags by mutableStateOf<List<Tag>>(emptyList())
@@ -111,10 +129,10 @@ class SearchVm(
     private val initialPerson = personId
 
     val paged = Paged(viewModelScope) { page, seen ->
-        api.search(q = submitted, page = page, person = person?.id.orEmpty(), type = kind.value, similar = similar, tag = tag?.id?.toString().orEmpty(), seen = seen)
+        api.search(q = submitted, page = page, person = person?.id.orEmpty(), type = kind.value, similar = similar, tag = tag?.id?.toString().orEmpty(), seen = seen, filters = filters)
     }
 
-    val active: Boolean get() = submitted.isNotBlank() || person != null || tag != null || similar.isNotEmpty()
+    val active: Boolean get() = submitted.isNotBlank() || person != null || tag != null || similar.isNotEmpty() || filters.any
 
     init {
         viewModelScope.loadInto({}, { api.people() }) { result ->
@@ -125,6 +143,7 @@ class SearchVm(
             }
         }
         viewModelScope.loadInto({}, { api.tags() }) { tags = it }
+        loadPlaces()
         if (active) run()
     }
 
@@ -135,8 +154,43 @@ class SearchVm(
         run()
     }
 
+    /** A new list for what is chosen now; with nothing chosen, none (a running request is dropped). */
     fun run() {
-        if (active) paged.reload()
+        if (active) paged.reload() else paged.reset()
+    }
+
+    fun change(changed: SearchFilters) {
+        if (changed == filters) return
+        filters = changed
+        run()
+    }
+
+    fun removeFilters() {
+        kind = Kind.All
+        person = null
+        tag = null
+        filters = SearchFilters()
+        run()
+    }
+
+    fun loadPlaces() {
+        if (placesJob?.isActive == true) return
+        placesError = null
+        placesJob = viewModelScope.loadInto({ placesError = it }, { api.places() }) { result ->
+            if (result == null) {
+                olderServer = true
+                change(SearchFilters())
+            } else {
+                olderServer = false
+                places = result
+            }
+        }
+    }
+
+    /** The years there are pictures of, for the date choices; this and last year work without. */
+    fun loadYears() {
+        if (years.isNotEmpty()) return
+        viewModelScope.loadInto({}, { api.timeline(1, null).years.orEmpty() }) { years = it }
     }
 
     private fun prefs() = context.getSharedPreferences("search", Context.MODE_PRIVATE)
@@ -170,6 +224,7 @@ fun SearchScreen(q: String, personId: String, similar: String, label: String) {
     LaunchedEffect(privateVersion) {
         if (privateVersion != vm.loadedForVersion) {
             vm.loadedForVersion = privateVersion
+            vm.loadPlaces()
             vm.run()
         }
     }
@@ -180,7 +235,8 @@ fun SearchScreen(q: String, personId: String, similar: String, label: String) {
     LaunchedEffect(Unit) { if (!vm.active) app.api.warmUp() }
 
     // The words the results are ranked by (a person the server recognised in them taken out)
-    val term = if (similar.isEmpty()) (vm.paged.lastPage?.person?.rest ?: vm.submitted).trim() else ""
+    // (ranked by colour too, they are not the words' results)
+    val term = if (similar.isEmpty() && vm.filters.color.isEmpty()) (vm.paged.lastPage?.person?.rest ?: vm.submitted).trim() else ""
     val actions = rememberPhotoActions()
     val single = items.singleOrNull { it.fileId in selection.ids }?.takeIf { selection.ids.size == 1 }
     val extra = if (app.sensitive != null && term.isNotEmpty()) {
@@ -247,19 +303,7 @@ fun SearchScreen(q: String, personId: String, similar: String, label: String) {
                 }
             }
 
-            // Filters: kind, the person and tag chosen
-            if (vm.active) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(Kind.entries) { k ->
-                        Chip(stringResource(k.label), selected = vm.kind == k) { vm.kind = k; vm.run() }
-                    }
-                    vm.person?.let { p -> item { Chip(p.name, selected = true, onClear = { vm.person = null; vm.run() }) {} } }
-                    vm.tag?.let { t -> item { Chip("#${t.name}", selected = true, onClear = { vm.tag = null; vm.run() }) {} } }
-                }
-            }
+            FilterRow(vm)
 
             if (!vm.active) {
                 Suggestions(vm, onPick = { focusManager.clearFocus() })
@@ -285,7 +329,16 @@ fun SearchScreen(q: String, personId: String, similar: String, label: String) {
                                 Column(Modifier.padding(24.dp)) {
                                     Text(stringResource(R.string.search_nothing), style = MaterialTheme.typography.titleLarge, color = glimpse.text)
                                     Spacer(Modifier.height(6.dp))
-                                    Text(stringResource(R.string.search_nothing_hint), color = glimpse.muted)
+                                    val names = activeFilterNames(vm)
+                                    if (names.isEmpty()) {
+                                        Text(stringResource(R.string.search_nothing_hint), color = glimpse.muted)
+                                    } else {
+                                        Text(stringResource(R.string.search_nothing_filters, names.joinToString(", ")), color = glimpse.muted)
+                                        Spacer(Modifier.height(14.dp))
+                                        QuietButton(stringResource(R.string.filter_remove_all), { vm.removeFilters() })
+                                    }
+                                    // Filtered pages can be empty while older ones still have something
+                                    if (vm.paged.hasMore) TextButton(onClick = { vm.paged.loadMore() }) { Text(stringResource(R.string.search_further)) }
                                 }
                             }
                         }

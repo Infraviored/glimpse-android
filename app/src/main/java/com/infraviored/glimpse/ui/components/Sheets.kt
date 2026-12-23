@@ -102,13 +102,13 @@ fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modif
             .clip(RoundedCornerShape(25.dp))
             .background(if (enabled) Palette.Lens else SolidColor(glimpse.raised))
             .clickable(enabled = enabled && !busy, onClick = onClick)
-            .padding(horizontal = 22.dp),
+            .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (busy) {
             CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp, color = Color.White)
         } else {
-            Text(label, style = MaterialTheme.typography.titleMedium, color = if (enabled) Color.White else glimpse.muted)
+            Text(label, style = MaterialTheme.typography.titleMedium, color = if (enabled) Color.White else glimpse.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -123,7 +123,7 @@ fun QuietButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifie
             .border(1.dp, glimpse.line, RoundedCornerShape(25.dp))
             .clickable(enabled = enabled, onClick = onClick)
             .alpha(if (enabled) 1f else 0.45f)
-            .padding(horizontal = 22.dp),
+            .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = MaterialTheme.typography.titleMedium, color = glimpse.text)
@@ -210,7 +210,8 @@ fun SheetButtons(cancel: String, confirm: String, onCancel: () -> Unit, onConfir
     Spacer(Modifier.height(18.dp))
     Row(Modifier.fillMaxWidth()) {
         QuietButton(cancel, onCancel, Modifier.weight(1f))
-        Spacer(Modifier.width(12.dp))
-        PrimaryButton(confirm, onConfirm, Modifier.weight(1f), enabled = enabled, busy = busy)
+        Spacer(Modifier.width(10.dp))
+        // The action's label is the longer one ("Hierher verschieben") and stays on one line
+        PrimaryButton(confirm, onConfirm, Modifier.weight(1.4f), enabled = enabled, busy = busy)
     }
 }
