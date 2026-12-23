@@ -1338,6 +1338,10 @@ def api(server, user, password):
 
 def fresh_app(args):
     print("installing")
+    if args.root:
+        adb("root")
+        adb("wait-for-device")
+        adb("uninstall", PKG, check=False)  # signed with another key than a debug build
     adb("install", "-r", "-g", str(args.apk), timeout=600)
     shell(f"pm clear {PKG}")
     shell(f"cmd locale set-app-locales {PKG} --locales de-DE")
@@ -1372,7 +1376,12 @@ def login(w, args, password):
     # The debug build's own door (GlimpseApplication.adoptDebugAccount); stdin keeps the
     # password out of every command line
     account = f"{args.server}\n{args.user}\n{password}\n{'blur' if args.blur else ''}\n"
-    adb("shell", f"run-as {PKG} sh -c 'mkdir -p files && cat > files/debug-account'", data=account.encode())
+    if args.root:  # a build that is not debuggable has no run-as
+        home = f"/data/data/{PKG}"
+        adb("shell", f"mkdir -p {home}/files && cat > {home}/files/debug-account && "
+                     f"chown -R $(stat -c %u:%g {home}) {home}/files && restorecon -R {home}/files", data=account.encode())
+    else:
+        adb("shell", f"run-as {PKG} sh -c 'mkdir -p files && cat > files/debug-account'", data=account.encode())
     w.restart()
     w.ui.wait_media(timeout=120)
 
@@ -1391,6 +1400,8 @@ def main():
     p.add_argument("--blur", action="store_true", help="blur all photos")
     p.add_argument("--writes", action="store_true",
                    help="allow the demo account's two writes: a public link and a favourite, both undone")
+    p.add_argument("--root", action="store_true",
+                   help="for a shrunk test build (release settings, id .debug, takes the test account): log in through adb root")
     p.add_argument("--keep", action="store_true", help="leave the emulator running")
     p.add_argument("--list", action="store_true", help="print the shot names and exit")
     args = p.parse_args()
