@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.infraviored.glimpse.ui.viewer.pageOf
 import org.junit.Test
 
 class TimelineLogicTest {
@@ -54,11 +55,16 @@ class TimelineLogicTest {
     }
 
     @Test
-    fun viewerSourceOmittedWhenJumped() {
-        assertNull(viewerSource(true, "dummy-paged"))
-        assertEquals("dummy-paged", viewerSource(false, "dummy-paged"))
+    fun viewerStaysOnItsPictureWhenNewerOnesJoin() {
+        val before = timelineItems(true, emptyList(), older, emptySet())
+        val after = timelineItems(true, newer, older, emptySet())
+        val shown = before[0].fileId
+        assertEquals(shown, after[pageOf(after, shown, 0)].fileId)
+        assertEquals(newer.size, pageOf(after, shown, 0))
+        // Deleted: the next picture takes its place, the last page falls back to the new last one
+        assertEquals(0, pageOf(after, 999L, 0))
+        assertEquals(after.lastIndex, pageOf(after, 999L, 500))
     }
-
 
     @Test
     fun fallbackAnchorIsTheTopmostPictureShown() {

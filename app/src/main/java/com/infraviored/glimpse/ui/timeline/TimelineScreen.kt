@@ -58,6 +58,7 @@ import com.infraviored.glimpse.ui.Paged
 import com.infraviored.glimpse.ui.SensitiveShield
 import com.infraviored.glimpse.ui.components.Selection
 import com.infraviored.glimpse.ui.loadInto
+import com.infraviored.glimpse.ui.ViewerSource
 import com.infraviored.glimpse.ui.photoBlur
 import com.infraviored.glimpse.ui.theme.glimpse
 import java.time.LocalDate
@@ -118,6 +119,19 @@ class TimelineVm(
 
     fun showNewer(items: List<Item>) {
         shownNewer = items
+    }
+
+    /** The list for the viewer: after a jump it goes on in both directions, like the grid. */
+    val viewerSource: ViewerSource get() = if (jumpedTo == null) paged else jumpedSource
+
+    private val jumpedSource = object : ViewerSource {
+        override val items get() = timelineItems(true, this@TimelineVm.newer.items, paged.items, emptySet())
+        override val loading get() = paged.loading
+        override val error get() = paged.error
+        override val hasMore get() = paged.hasMore
+        override fun loadMore() = paged.loadMore()
+        override val newer get() = this@TimelineVm.newer
+        override fun shown() = showNewer(this@TimelineVm.newer.items)
     }
 
     fun reloadMemories() {

@@ -12,6 +12,21 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+/** What the viewer pages through: grows at the end and, with [newer], at the front too. */
+interface ViewerSource {
+    val items: List<Item>
+    val loading: Boolean
+    val error: String?
+    val hasMore: Boolean
+    fun loadMore()
+
+    /** Loads the pictures in front of [items]; null when the list starts at its first picture. */
+    val newer: Paged? get() = null
+
+    /** The viewer shows everything in [items] now: the grid below has to know them on return. */
+    fun shown() {}
+}
+
 /**
  * A list Glimpse hands out page by page (timeline, search results, a person's pictures).
  * A reload drops a request still running, so an old answer is never appended to a new list.
@@ -20,12 +35,12 @@ class Paged(
     private val scope: CoroutineScope,
     /** [seen]: results already in the list; with a filter set (tag, only sensitive) the server stops once it has them all */
     private val fetch: suspend (page: Int, seen: Int) -> Page,
-) {
-    var items by mutableStateOf<List<Item>>(emptyList())
+) : ViewerSource {
+    override var items by mutableStateOf<List<Item>>(emptyList())
         private set
-    var loading by mutableStateOf(false)
+    override var loading by mutableStateOf(false)
         private set
-    var error by mutableStateOf<String?>(null)
+    override var error by mutableStateOf<String?>(null)
         private set
     /** Whether the first page has arrived (an empty list before that is not "no results"). */
     var loaded by mutableStateOf(false)
@@ -38,9 +53,9 @@ class Paged(
     /** Counts the reloads: a request dropped by one may still end later, with an error of its own. */
     private var generation = 0
 
-    val hasMore: Boolean get() = next != null
+    override val hasMore: Boolean get() = next != null
 
-    fun loadMore() {
+    override fun loadMore() {
         val page = next ?: return
         if (job?.isActive == true) return
         val mine = generation

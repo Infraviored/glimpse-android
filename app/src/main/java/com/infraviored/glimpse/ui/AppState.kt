@@ -29,7 +29,7 @@ class ViewerRequest(
     val items: List<Item>,
     val start: Int,
     /** Lets the viewer page further than what is loaded (timeline, results). */
-    val source: Paged? = null,
+    val source: ViewerSource? = null,
     /** Scopes restore-on-return to the grid that opened the viewer. */
     val gridKey: String? = null,
 )
@@ -139,7 +139,7 @@ class AppState(
     /** Short messages at the bottom, with Undo where there is one. */
     val notices = Notices()
 
-    fun open(items: List<Item>, item: Item, source: Paged? = null, gridKey: String? = null) {
+    fun open(items: List<Item>, item: Item, source: ViewerSource? = null, gridKey: String? = null) {
         viewer = ViewerRequest(items, items.indexOf(item).coerceAtLeast(0), source, gridKey)
         navigate(Routes.VIEWER)
     }
