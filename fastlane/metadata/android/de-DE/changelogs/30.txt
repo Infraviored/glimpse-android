@@ -1,0 +1,1 @@
+- Die Zeitleiste bleibt immer beim zuletzt gezeigten Bild, auch wenn du seinen Ordner ausblendest; ist das Bild weg, steht sie beim nächsten

@@ -71,7 +71,7 @@ class TimelineVm(
     private val api: Api,
     val person: String? = null,
     /**
-     * The AppState.privateVersion this list was loaded for. Kept here, not in the screen: the
+     * The version (see TimelineGrid) this list was loaded for. Kept here, not in the screen: the
      * screen is composed anew when coming back from the viewer, and a check on "> 0" there
      * reloaded the whole list (back to page 1, scroll position lost) on every return once the
      * private area or the sensitive mode had changed once in the session.
@@ -101,6 +101,9 @@ class TimelineVm(
         private set
     var jumpShown = -1
 
+    /** The top of the list is the newest picture there is. */
+    val startsToday: Boolean get() = jumpedTo == null || (newer.loaded && !newer.hasMore)
+
     /** Whether a newer page may load (see TimelineGrid); survives a visit to the viewer. */
     var newerArmed by mutableStateOf(true)
 
@@ -114,8 +117,12 @@ class TimelineVm(
         if (day == null) reloadMemories()
     }
 
+    /** While the list loads again: where it was. It shows nothing until that place is found. */
+    internal var place by mutableStateOf<Place?>(null)
+        private set
+
     /** What the list shows, newest first, without what was deleted meanwhile. */
-    fun items(deleted: Set<Long>): List<Item> = timelineItems(jumpedTo != null, shownNewer, paged.items, deleted)
+    fun items(deleted: Set<Long>): List<Item> = if (place != null) emptyList() else timelineItems(jumpedTo != null, shownNewer, paged.items, deleted)
 
     fun showNewer(items: List<Item>) {
         shownNewer = items
@@ -150,6 +157,7 @@ class TimelineVm(
     }
 
     private fun restart() {
+        place = null
         newer.reset()
         shownNewer = emptyList()
         newerArmed = true
@@ -157,8 +165,25 @@ class TimelineVm(
         paged.reload()
     }
 
-    /** Load again from where the list is (something changed on the server). */
-    fun reload() = restart()
+    /**
+     * Load again (something changed on the server) and stay at the picture [lastViewed], or at
+     * the first one on screen, or at the nearest one that is still part of the timeline.
+     */
+    fun reload(lastViewed: Long?, firstVisible: Int, unknown: String) {
+        // Again before the place was found: still the same place
+        val here = place ?: placeOf(items(emptySet()), lastViewed, firstVisible, jumpedTo != null, unknown)
+        if (here != null) {
+            before = placeStart(here.at)
+            jumpedTo = here.at.taken?.year
+        }
+        restart()
+        place = here
+    }
+
+    fun placeFound() {
+        place = null
+        jumpShown = jumpId
+    }
 
     /** Pictures that left this list. */
     fun remove(fileIds: Set<Long>) {
@@ -177,26 +202,17 @@ fun TimelineScreen(
 ) {
     val app = LocalApp.current
     val vm: TimelineVm = viewModel { TimelineVm(app.api, loadedForVersion = app.privateVersion) }
-    // Locked or unlocked, sensitive mode changed: other pictures are visible now. Only a real
-    // change reloads; coming back from the viewer must leave the list (and its scroll) alone.
-    val privateVersion = app.privateVersion
-    LaunchedEffect(privateVersion) {
-        if (privateVersion != vm.loadedForVersion) {
-            vm.loadedForVersion = privateVersion
-            vm.reload()
-            vm.reloadMemories()
-        }
-    }
     TimelineGrid(
         vm = vm,
         selection = selection,
         gridState = gridState,
         bottomPadding = bottomPadding,
         columnsKey = "timeline",
+        onReload = { vm.reloadMemories() },
         empty = stringResource(R.string.timeline_empty),
     ) {
         TopLine(onAccount)
-        if (vm.jumpedTo == null && vm.memories.isNotEmpty()) {
+        if (vm.startsToday && vm.memories.isNotEmpty()) {
             OnThisDay(vm.memories) { memory -> app.open(memory.items, memory.items.first()) }
         }
     }
@@ -207,13 +223,6 @@ fun TimelineScreen(
 fun DayScreen(date: LocalDate) {
     val app = LocalApp.current
     val vm: TimelineVm = viewModel(key = "day-$date") { TimelineVm(app.api, loadedForVersion = app.privateVersion, day = date) }
-    val privateVersion = app.privateVersion
-    LaunchedEffect(privateVersion) {
-        if (privateVersion != vm.loadedForVersion) {
-            vm.loadedForVersion = privateVersion
-            vm.reload()
-        }
-    }
     val selection = remember { Selection() }
     val gridState = rememberLazyGridState()
     SelectionScaffold(selection, vm.items(app.deleted)) { bottom ->

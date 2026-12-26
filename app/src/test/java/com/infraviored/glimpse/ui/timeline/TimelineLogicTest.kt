@@ -67,6 +67,39 @@ class TimelineLogicTest {
     }
 
     @Test
+    fun reloadStaysAtThePictureOrItsNearestNeighbour() {
+        val items = timelineItems(true, newer, older, emptySet()) // 4, 3, 1, 2
+        val place = placeOf(items, 3L, 0, true, "?")!!
+        assertEquals(3L, place.findIn(items)!!.fileId)
+        // Its folder was hidden: the next one still there, on whichever side
+        assertEquals(1L, place.findIn(items.filter { it.fileId != 3L })!!.fileId)
+        assertEquals(4L, place.findIn(listOf(items[0]))!!.fileId)
+        assertEquals(2L, place.findIn(listOf(items[3]))!!.fileId)
+        // None of the old ones: by date
+        assertEquals(8L, place.findIn(listOf(item(9, "2020-02-01"), item(8, "2020-01-01")))!!.fileId)
+        assertNull(place.findIn(emptyList()))
+    }
+
+    @Test
+    fun placeWithoutAViewedPictureIsTheTopOfTheScreen() {
+        val items = timelineItems(true, newer, older, emptySet())
+        assertNull(placeOf(items, null, 0, false, "?"))
+        assertEquals(4L, placeOf(items, null, 0, true, "?")!!.at.fileId)
+        // header, 2020 band, March, 4, January, 3, 2019 band, December, 1
+        assertEquals(1L, placeOf(items, null, 6, false, "?")!!.at.fileId)
+        assertNull(placeOf(emptyList(), 3L, 5, true, "?"))
+    }
+
+    @Test
+    fun placeLoadsUntilItIsReached() {
+        val place = Place(older, older[0])
+        assertFalse(place.reachedBy(listOf(item(7, "2019-12-25"))))
+        assertTrue(place.reachedBy(listOf(item(7, "2019-12-25"), older[0])))
+        assertTrue(place.reachedBy(listOf(item(7, "2019-12-19"))))
+        assertEquals("2019-12-21T02:00:00.999Z", placeStart(older[0]))
+    }
+
+    @Test
     fun fallbackAnchorIsTheTopmostPictureShown() {
         // The newest of the newer pictures shown so far (last from the server) sits on top
         assertEquals(4L, fallbackAnchor(newer, older, emptySet()))

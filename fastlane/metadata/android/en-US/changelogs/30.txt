@@ -1,0 +1,1 @@
+- The timeline always stays at the picture you saw last, also when you hide its folder; if the picture is gone, at the one next to it

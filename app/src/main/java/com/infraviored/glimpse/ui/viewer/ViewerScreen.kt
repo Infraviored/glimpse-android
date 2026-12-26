@@ -140,12 +140,16 @@ fun ViewerScreen() {
         LaunchedEffect(Unit) { app.back() }
         return
     }
+    // Once: the viewer stays on screen while it fades out, and a second back (or a swipe)
+    // then would close the screen below it too. The list below may load again meanwhile: the
+    // viewer keeps its own then, or the picture it leaves on would change.
+    var closing by remember { mutableStateOf(false) }
     val pager = rememberPagerState(initialPage = pageOf(items, request.items.getOrNull(request.start)?.fileId, request.start)) { items.size }
     // Pictures added in front, or removed, move the page along with the picture on screen. That
     // ends a swipe, so it waits until the pager rests; pictures added at the end change nothing.
     LaunchedEffect(request) {
         snapshotFlow { latest to pager.isScrollInProgress }.collect { (fresh, moving) ->
-            if (fresh === items) return@collect
+            if (closing || fresh === items) return@collect
             val old = items
             val appended = fresh.size >= old.size && old.indices.all { fresh[it].fileId == old[it].fileId }
             if (moving && !appended) return@collect
@@ -191,9 +195,6 @@ fun ViewerScreen() {
     }
 
     ImmersiveBars(visible = chrome)
-    // Once: the viewer stays on screen while it fades out, and a second back (or a swipe)
-    // then would close the screen below it too
-    var closing by remember { mutableStateOf(false) }
     fun close() {
         if (closing) return
         closing = true
@@ -242,7 +243,7 @@ fun ViewerScreen() {
         }
 
         AnimatedVisibility(chrome && dismiss.value == 0f, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
-            TopBar(current, onBack = app.back)
+            TopBar(current, onBack = { close() })
         }
         AnimatedVisibility(chrome && dismiss.value == 0f, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
             val sensitive = app.isSensitive(current)

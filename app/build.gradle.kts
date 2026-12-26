@@ -22,8 +22,8 @@ android {
         applicationId = "com.infraviored.glimpse"
         minSdk = 29
         targetSdk = 36
-        versionCode = 29
-        versionName = "2.7.1"
+        versionCode = 30
+        versionName = "2.7.2"
     }
 
     signingConfigs {
