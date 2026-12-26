@@ -3,7 +3,7 @@ package com.infraviored.glimpse.ui.viewer
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -65,6 +65,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -108,6 +109,7 @@ import com.infraviored.glimpse.ui.photoElement
 import com.infraviored.glimpse.ui.rememberPhotoActions
 import com.infraviored.glimpse.ui.shortTime
 import com.infraviored.glimpse.ui.theme.Palette
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage
@@ -168,7 +170,10 @@ fun ViewerScreen() {
     LaunchedEffect(current.fileId, app.version) { details = app.loadInfo(current.fileId) }
     val actions = rememberPhotoActions()
     val scope = rememberCoroutineScope()
-    val dismiss = remember { Animatable(0f) }
+    // How far the picture is dragged up or down. Set directly while the finger moves: a step
+    // launched as a coroutine could run after the release and cancel the way back.
+    var dismiss by remember { mutableFloatStateOf(0f) }
+    var settling by remember { mutableStateOf<Job?>(null) }
     val density = LocalDensity.current
     val threshold = with(density) { 140.dp.toPx() }
 
@@ -206,16 +211,24 @@ fun ViewerScreen() {
     // tap during the exit animation), whose request must stay
     DisposableEffect(request) { onDispose { if (app.viewer === request) app.viewer = null } }
 
-    val fade = (1f - abs(dismiss.value) / (threshold * 2.5f)).coerceIn(0f, 1f)
+    val fade = (1f - abs(dismiss) / (threshold * 2.5f)).coerceIn(0f, 1f)
     Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = fade))
             .draggable(
                 orientation = Orientation.Vertical,
-                state = rememberDraggableState { delta -> scope.launch { dismiss.snapTo(dismiss.value + delta) } },
+                state = rememberDraggableState { delta ->
+                    settling?.cancel()
+                    dismiss += delta
+                },
                 onDragStopped = {
-                    if (abs(dismiss.value) > threshold) close() else dismiss.animateTo(0f)
+                    if (abs(dismiss) > threshold) {
+                        close()
+                    } else {
+                        settling?.cancel()
+                        settling = scope.launch { animate(dismiss, 0f) { value, _ -> dismiss = value } }
+                    }
                 },
             ),
     ) {
@@ -225,9 +238,9 @@ fun ViewerScreen() {
             key = { items[it].fileId },
             modifier = Modifier
                 .fillMaxSize()
-                .offset { IntOffset(0, dismiss.value.roundToInt()) }
+                .offset { IntOffset(0, dismiss.roundToInt()) }
                 .graphicsLayer {
-                    val s = 1f - (abs(dismiss.value) / (threshold * 8f)).coerceIn(0f, 0.25f)
+                    val s = 1f - (abs(dismiss) / (threshold * 8f)).coerceIn(0f, 0.25f)
                     scaleX = s
                     scaleY = s
                 },
@@ -242,10 +255,10 @@ fun ViewerScreen() {
             }
         }
 
-        AnimatedVisibility(chrome && dismiss.value == 0f, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+        AnimatedVisibility(chrome && dismiss == 0f, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
             TopBar(current, onBack = { close() })
         }
-        AnimatedVisibility(chrome && dismiss.value == 0f, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+        AnimatedVisibility(chrome && dismiss == 0f, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
             val sensitive = app.isSensitive(current)
             val folder = app.api.pathOf(current).substringBeforeLast('/', "").ifEmpty { "/" }
             BottomBar(

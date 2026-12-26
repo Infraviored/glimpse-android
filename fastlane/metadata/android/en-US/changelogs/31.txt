@@ -1,0 +1,1 @@
+- A picture dragged only a little up or down always slides back to full size
