@@ -14,6 +14,14 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.unit.dp
+import com.infraviored.glimpse.ui.components.OfflineHint
+import com.infraviored.glimpse.ui.map.MapScreen
+import com.infraviored.glimpse.ui.timeline.DayScreen
+import java.time.LocalDate
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -158,6 +166,26 @@ private fun App(api: Api, onLogout: (String?) -> Unit) {
                                 Box(Modifier.fillMaxSize().background(glimpse.background)) { PersonScreen(entry.arguments?.getString("id").orEmpty()) }
                             }
                         }
+                        composable(Routes.DAY, arguments = listOf(navArgument("date") { type = NavType.StringType })) { entry ->
+                            CompositionLocalProvider(LocalAnimated provides this) {
+                                Box(Modifier.fillMaxSize().background(glimpse.background)) {
+                                    DayScreen(LocalDate.parse(entry.arguments?.getString("date")))
+                                }
+                            }
+                        }
+                        composable(Routes.MAP, arguments = listOf("lat", "lon").map { navArgument(it) { type = NavType.StringType } }) { entry ->
+                            val lat = entry.arguments?.getString("lat")?.toDoubleOrNull() ?: 0.0
+                            val lon = entry.arguments?.getString("lon")?.toDoubleOrNull() ?: 0.0
+                            CompositionLocalProvider(LocalAnimated provides this) {
+                                Box(Modifier.fillMaxSize().background(glimpse.background)) {
+                                    MapScreen(
+                                        bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp,
+                                        focus = lat to lon,
+                                        onBack = app.back,
+                                    )
+                                }
+                            }
+                        }
                         composable(Routes.DUPLICATES) {
                             CompositionLocalProvider(LocalAnimated provides this) {
                                 Box(Modifier.fillMaxSize().background(glimpse.background)) { com.infraviored.glimpse.ui.duplicates.DuplicatesScreen() }
@@ -174,6 +202,7 @@ private fun App(api: Api, onLogout: (String?) -> Unit) {
                             }
                         }
                     }
+                    OfflineHint(app.notices, Modifier.align(Alignment.BottomCenter))
                     NoticeHost(app.notices, Modifier.align(Alignment.BottomCenter))
                 }
             }

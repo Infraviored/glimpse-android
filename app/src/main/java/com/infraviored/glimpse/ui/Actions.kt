@@ -6,9 +6,6 @@ import android.content.Intent
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -22,8 +19,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
 import com.infraviored.glimpse.R
 import com.infraviored.glimpse.data.Api
+import com.infraviored.glimpse.data.Done
 import com.infraviored.glimpse.data.Item
+import com.infraviored.glimpse.data.Links
 import com.infraviored.glimpse.data.errorText
+import com.infraviored.glimpse.ui.components.GlimpseSheet
+import com.infraviored.glimpse.ui.components.SheetButtons
+import com.infraviored.glimpse.ui.components.SheetTitle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -49,6 +51,8 @@ class PhotoActions(
     var transferCopy by mutableStateOf(false)
     var albumFor by mutableStateOf<List<Item>?>(null)
     var tagFor by mutableStateOf<List<Item>?>(null)
+    /** Pictures the user wants to share, waiting for how */
+    var shareFor by mutableStateOf<List<Item>?>(null)
 
     fun pickFolder(items: List<Item>, copy: Boolean) {
         if (items.isEmpty()) return
@@ -252,8 +256,30 @@ class PhotoActions(
 
     private fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 
-    /** The originals, through Android's share sheet. */
+    /** Asks how: the files themselves or, for one, a public link. */
     fun share(items: List<Item>) {
+        if (items.isEmpty() || busy) return
+        shareFor = items
+    }
+
+    /** A public link of one file (made only now), through Android's share sheet. */
+    fun shareLink(item: Item) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, api.shareLink(item))
+                context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Exception) {
+                toast(context.getString(R.string.action_failed, errorText(e)))
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    /** The originals, through Android's share sheet. */
+    fun sendFiles(items: List<Item>) {
         if (items.isEmpty() || busy) return
         if (items.size > MAX_SHARE) {
             toast(context.getString(R.string.share_too_many, MAX_SHARE))
@@ -308,6 +334,7 @@ class PhotoActions(
         scope.launch {
             try {
                 api.favorite(items.map { it.fileId }, on)
+                app.favorites = app.favorites + items.associate { it.fileId to on }
                 toast(context.resources.getQuantityString(if (on) R.plurals.favorited else R.plurals.unfavorited, items.size, items.size))
             } catch (e: Exception) {
                 toast(context.getString(R.string.action_failed, errorText(e)))
@@ -318,9 +345,22 @@ class PhotoActions(
     fun delete(items: List<Item>, onDone: () -> Unit = {}) {
         scope.launch {
             try {
-                api.delete(items.map { it.fileId })
-                app.deleted = app.deleted + items.map { it.fileId }
-                toast(context.resources.getQuantityString(R.plurals.deleted, items.size, items.size))
+                val ids = items.map { it.fileId }
+                val result = api.delete(ids)
+                val gone = deletedIds(ids, result)
+                if (gone.isEmpty()) {
+                    app.notices.show(context.resources.getQuantityString(R.plurals.transfer_failed, result.failed.size, result.failed.size, result.done))
+                    return@launch
+                }
+                app.deleted = app.deleted + gone
+                val text = if (result.failed.isNotEmpty()) {
+                    context.resources.getQuantityString(R.plurals.transfer_failed, result.failed.size, result.failed.size, result.done)
+                } else {
+                    context.resources.getQuantityString(R.plurals.deleted, gone.size, gone.size)
+                }
+                app.notices.show(text, context.getString(R.string.open_trash)) {
+                    context.openNextcloud(Links.trash(api.account.server))
+                }
                 onDone()
             } catch (e: Exception) {
                 toast(context.getString(R.string.action_failed, errorText(e)))
@@ -363,6 +403,9 @@ class PhotoActions(
     }
 }
 
+/** What a delete really removed: all that was asked for but what the server names as failed. */
+fun deletedIds(requested: List<Long>, result: Done): Set<Long> = requested.toSet() - result.failed.map { it.fileId }.toSet()
+
 @Composable
 fun rememberPhotoActions(): PhotoActions {
     val context = LocalContext.current
@@ -375,16 +418,26 @@ fun rememberPhotoActions(): PhotoActions {
 @Composable
 fun DeleteDialog(actions: PhotoActions, onDeleted: () -> Unit) {
     val items = actions.confirmDelete ?: return
-    AlertDialog(
-        onDismissRequest = { actions.confirmDelete = null },
-        title = { Text(pluralStringResource(R.plurals.delete_title, items.size, items.size)) },
-        text = { Text(stringResource(R.string.delete_text)) },
-        confirmButton = {
-            TextButton(onClick = {
-                actions.confirmDelete = null
-                actions.delete(items, onDeleted)
-            }) { Text(stringResource(R.string.action_delete)) }
-        },
-        dismissButton = { TextButton(onClick = { actions.confirmDelete = null }) { Text(stringResource(R.string.cancel)) } },
-    )
+    DeleteSheet(items, onCancel = { actions.confirmDelete = null }) {
+        actions.confirmDelete = null
+        actions.delete(items, onDeleted)
+    }
+}
+
+@Composable
+fun DeleteSheet(items: List<Item>, onCancel: () -> Unit, onDelete: () -> Unit) {
+    val title = when {
+        items.size != 1 -> stringResource(R.string.delete_many_title, mediaCount(items))
+        items.first().isVideo -> stringResource(R.string.delete_video_title)
+        else -> stringResource(R.string.delete_photo_title)
+    }
+    GlimpseSheet(onDismiss = onCancel) {
+        SheetTitle(title, pluralStringResource(R.plurals.delete_text, items.size))
+        SheetButtons(
+            cancel = stringResource(R.string.cancel),
+            confirm = stringResource(R.string.action_delete),
+            onCancel = onCancel,
+            onConfirm = onDelete,
+        )
+    }
 }

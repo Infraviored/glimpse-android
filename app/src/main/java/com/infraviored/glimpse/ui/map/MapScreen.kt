@@ -27,7 +27,10 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ZoomIn
+import androidx.compose.material3.IconButton
+import com.infraviored.glimpse.ui.mediaCount
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,7 +54,6 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -104,9 +106,18 @@ class MapVm(private val api: Api, /** see TimelineVm.loadedForVersion */ var loa
 
 /** Where the pictures were taken: pins of their thumbnails, close ones together. */
 @Composable
-fun MapScreen(bottomPadding: Dp) {
+fun MapScreen(
+    bottomPadding: Dp,
+    /** Open centred on this spot (latitude, longitude), from a picture's info */
+    focus: Pair<Double, Double>? = null,
+    onBack: (() -> Unit)? = null,
+) {
     val app = LocalApp.current
-    val vm: MapVm = viewModel { MapVm(app.api, app.privateVersion) }
+    val vm: MapVm = viewModel {
+        MapVm(app.api, app.privateVersion).apply {
+            if (focus != null) view = Viewport(Mercator.x(focus.second), Mercator.y(focus.first), FOCUS_ZOOM).clamped()
+        }
+    }
     val density = LocalDensity.current
     var shown by remember { mutableStateOf<List<Marker>?>(null) }
     val privateVersion = app.privateVersion
@@ -156,17 +167,39 @@ fun MapScreen(bottomPadding: Dp) {
             }
         }
 
-        // Title over a fade, like the other tabs
-        Row(
+        // Title over a fade, like the other tabs; a failed load says so below it
+        Column(
             Modifier
                 .fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(glimpse.background, glimpse.background.copy(alpha = 0.85f), Color.Transparent)))
                 .statusBarsPadding()
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.tab_map), style = MaterialTheme.typography.displaySmall, color = glimpse.text)
-            SensitiveShield()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onBack != null) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back), tint = glimpse.text)
+                    }
+                }
+                Text(stringResource(R.string.tab_map), style = MaterialTheme.typography.displaySmall, color = glimpse.text)
+                SensitiveShield()
+            }
+            vm.error?.let { error ->
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(glimpse.raised)
+                        .border(1.dp, glimpse.line, RoundedCornerShape(20.dp))
+                        .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                ) {
+                    Text(stringResource(R.string.load_failed, error), style = MaterialTheme.typography.bodyMedium, color = glimpse.text)
+                    TextButton(onClick = vm::load, modifier = Modifier.align(Alignment.End)) {
+                        Text(stringResource(R.string.retry), color = glimpse.accentText)
+                    }
+                }
+            }
         }
 
         val inView = remember(markers, view, w, h) { if (w > 0) Clusters.inView(markers, view, w, h) else emptyList() }
@@ -175,12 +208,12 @@ fun MapScreen(bottomPadding: Dp) {
             horizontalAlignment = Alignment.End,
         ) {
             when {
-                vm.error != null -> Pill(stringResource(R.string.load_failed, vm.error!!)) { vm.load() }
+                vm.error != null -> {}
                 vm.markers == null -> Box(Modifier.size(40.dp).clip(CircleShape).background(glimpse.raised), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = glimpse.muted)
                 }
                 markers.isEmpty() -> Pill(stringResource(R.string.map_empty)) {}
-                inView.isNotEmpty() -> Pill(pluralStringResource(R.plurals.map_here, inView.size, count(inView.size))) { shown = inView }
+                inView.isNotEmpty() -> Pill(stringResource(R.string.map_here, mediaCount(inView.map { it.toItem() }))) { shown = inView }
             }
         }
 
@@ -203,6 +236,9 @@ fun MapScreen(bottomPadding: Dp) {
         }
     }
 }
+
+/** Close enough to see the streets around a picture. */
+private const val FOCUS_ZOOM = 15.0
 
 /** 2, 4, 8, 16 and 32 seconds: past the server's one-minute rate limit. */
 private const val TILE_RETRIES = 5
@@ -333,7 +369,7 @@ private fun PlaceSheet(markers: List<Marker>, onZoom: () -> Unit, onDismiss: () 
     GlimpseSheet(onDismiss) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                SheetTitle(pluralStringResource(R.plurals.pictures, items.size, count(items.size)), range)
+                SheetTitle(mediaCount(items), range)
             }
             TextButton(onClick = onZoom) {
                 Icon(Icons.Outlined.ZoomIn, null, tint = glimpse.accentText, modifier = Modifier.size(20.dp))

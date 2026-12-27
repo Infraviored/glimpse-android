@@ -96,6 +96,11 @@ object Requests {
         put("on", on)
     }
 
+    fun shareLink(path: String): JsonObject = buildJsonObject {
+        put("path", path)
+        put("shareType", Shares.PUBLIC_LINK)
+    }
+
     fun hideFolder(fileId: Long): JsonObject = buildJsonObject {
         put("fileId", fileId)
     }

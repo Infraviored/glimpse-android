@@ -17,7 +17,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.PhotoAlbum
@@ -31,6 +33,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +64,25 @@ fun ActionSheets(actions: PhotoActions, onDone: () -> Unit) {
     actions.transferFor?.let { items -> FolderPickerSheet(actions, items, actions.transferCopy, onDone) }
     actions.albumFor?.let { items -> AlbumSheet(actions, items, onDone) }
     actions.tagFor?.let { items -> TagSheet(actions, items, onDone) }
+    actions.shareFor?.let { items -> ShareSheet(actions, items) }
+}
+
+/** The files themselves, or (one picture only) a link anyone can open. Nothing is made before the tap. */
+@Composable
+private fun ShareSheet(actions: PhotoActions, items: List<Item>) {
+    GlimpseSheet(onDismiss = { actions.shareFor = null }) {
+        SheetTitle(stringResource(R.string.action_share))
+        SheetRow(Icons.AutoMirrored.Outlined.Send, pluralStringResource(R.plurals.send_files, items.size)) {
+            actions.shareFor = null
+            actions.sendFiles(items)
+        }
+        items.singleOrNull()?.let { item ->
+            SheetRow(Icons.Outlined.Link, stringResource(R.string.share_link), stringResource(R.string.share_link_text)) {
+                actions.shareFor = null
+                actions.shareLink(item)
+            }
+        }
+    }
 }
 
 /** Walk the folders down from the top, then move or copy into the one shown. */
@@ -70,6 +93,29 @@ private fun FolderPickerSheet(actions: PhotoActions, items: List<Item>, copy: Bo
     var folders by remember { mutableStateOf<List<FolderRef>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val recent = remember { actions.recentFolders() }
+    var newName by remember { mutableStateOf("") }
+    var creating by remember { mutableStateOf(false) }
+    var createError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    fun create() {
+        val name = newName.trim()
+        if (creating || !validAlbumName(name) || folders?.any { it.name.equals(name, ignoreCase = true) } != false) return
+        creating = true
+        createError = null
+        val target = Paths.join(path, name)
+        scope.launch {
+            try {
+                app.api.createFolder(target)
+                newName = ""
+                path = target
+                app.changed()
+            } catch (e: Exception) {
+                createError = errorText(e)
+            } finally {
+                creating = false
+            }
+        }
+    }
     LaunchedEffect(path) {
         folders = null
         error = null
@@ -80,7 +126,7 @@ private fun FolderPickerSheet(actions: PhotoActions, items: List<Item>, copy: Bo
         }
     }
     GlimpseSheet(onDismiss = { actions.transferFor = null }) {
-        SheetTitle(pluralStringResource(if (copy) R.plurals.copy_title else R.plurals.move_title, items.size, items.size))
+        SheetTitle(stringResource(if (copy) R.string.copy_title else R.string.move_title, mediaCount(items)))
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (path != "/") {
                 IconButton(onClick = { path = Paths.parent(path) }) {
@@ -99,7 +145,7 @@ private fun FolderPickerSheet(actions: PhotoActions, items: List<Item>, copy: Bo
             }
         }
         Spacer(Modifier.height(8.dp))
-        Column(Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 360.dp).verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 300.dp).verticalScroll(rememberScrollState())) {
             if (path == "/" && recent.isNotEmpty()) {
                 recent.forEach { r ->
                     SheetRow(Icons.Outlined.History, Paths.name(r).ifEmpty { stringResource(R.string.folder_root) }, r) { path = r }
@@ -116,6 +162,18 @@ private fun FolderPickerSheet(actions: PhotoActions, items: List<Item>, copy: Bo
                 else -> list.forEach { f -> SheetRow(Icons.Outlined.Folder, f.name) { path = f.path } }
             }
         }
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PillField(newName, { newName = it }, stringResource(R.string.folder_new), Modifier.weight(1f), onDone = ::create, leading = Icons.Outlined.Add)
+            Spacer(Modifier.width(10.dp))
+            PrimaryButton(
+                stringResource(R.string.album_create),
+                ::create,
+                enabled = validAlbumName(newName) && folders?.none { it.name.equals(newName.trim(), ignoreCase = true) } == true,
+                busy = creating,
+            )
+        }
+        createError?.let { Text(stringResource(R.string.action_failed, it), color = glimpse.muted, style = MaterialTheme.typography.bodySmall) }
         SheetButtons(
             cancel = stringResource(R.string.cancel),
             confirm = stringResource(if (copy) R.string.copy_here else R.string.move_here),
@@ -141,7 +199,7 @@ private fun AlbumSheet(actions: PhotoActions, items: List<Item>, onDone: () -> U
         }
     }
     GlimpseSheet(onDismiss = { actions.albumFor = null }) {
-        SheetTitle(pluralStringResource(R.plurals.album_title, items.size, items.size))
+        SheetTitle(stringResource(R.string.album_title, mediaCount(items)))
         Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
             val list = albums
             when {
@@ -198,7 +256,7 @@ private fun TagSheet(actions: PhotoActions, items: List<Item>, onDone: () -> Uni
         name = ""
     }
     GlimpseSheet(onDismiss = { actions.tagFor = null }) {
-        SheetTitle(pluralStringResource(R.plurals.tag_title, items.size, items.size))
+        SheetTitle(stringResource(R.string.tag_title, mediaCount(items)))
         Column(Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
             when {
                 error != null -> Text(stringResource(R.string.load_failed, error!!), color = glimpse.muted)

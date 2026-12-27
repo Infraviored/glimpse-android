@@ -1,0 +1,5 @@
+- Open a photo, folder or the trash in Nextcloud
+- Go from a photo to its day in the timeline or its place on the map
+- Narrow the search by date, place, favorites and color
+- Share a public link
+- Offline hint, year on older months, remove favorites again

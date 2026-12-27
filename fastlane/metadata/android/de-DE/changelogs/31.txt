@@ -1,0 +1,1 @@
+- Ein nur ein wenig nach oben oder unten gezogenes Bild gleitet immer in die volle Größe zurück

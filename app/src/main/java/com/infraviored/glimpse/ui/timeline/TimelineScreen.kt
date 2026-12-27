@@ -16,6 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import com.infraviored.glimpse.ui.components.SelectionScaffold
+import com.infraviored.glimpse.ui.longDate
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +58,7 @@ import com.infraviored.glimpse.ui.Paged
 import com.infraviored.glimpse.ui.SensitiveShield
 import com.infraviored.glimpse.ui.components.Selection
 import com.infraviored.glimpse.ui.loadInto
+import com.infraviored.glimpse.ui.ViewerSource
 import com.infraviored.glimpse.ui.photoBlur
 import com.infraviored.glimpse.ui.theme.glimpse
 import java.time.LocalDate
@@ -62,17 +71,19 @@ class TimelineVm(
     private val api: Api,
     val person: String? = null,
     /**
-     * The AppState.privateVersion this list was loaded for. Kept here, not in the screen: the
+     * The version (see TimelineGrid) this list was loaded for. Kept here, not in the screen: the
      * screen is composed anew when coming back from the viewer, and a check on "> 0" there
      * reloaded the whole list (back to page 1, scroll position lost) on every return once the
      * private area or the sensitive mode had changed once in the session.
      */
     var loadedForVersion: Int = 0,
+    /** Start the list at this day instead of today */
+    day: LocalDate? = null,
 ) : ViewModel() {
     /** Start of the list: null for now, else the end of a year jumped to. */
-    var before by mutableStateOf<String?>(null)
+    var before by mutableStateOf(day?.let(::dayEnd))
         private set
-    var jumpedTo by mutableStateOf<Int?>(null)
+    var jumpedTo by mutableStateOf(day?.year)
         private set
     val paged = Paged(viewModelScope) { page, seen -> api.timeline(page, before, person = person, seen = seen) }
     /** After a jump: the pictures from the jump point forward to today, loaded as one scrolls up. */
@@ -86,9 +97,12 @@ class TimelineVm(
      * in the screen: coming back from the viewer the screen is composed anew, and scrolling to
      * the jump's start again threw the list back to the newest pictures loaded.
      */
-    var jumpId by mutableIntStateOf(0)
+    var jumpId by mutableIntStateOf(if (day != null) 1 else 0)
         private set
     var jumpShown = -1
+
+    /** The top of the list is the newest picture there is. */
+    val startsToday: Boolean get() = jumpedTo == null || (newer.loaded && !newer.hasMore)
 
     /** Whether a newer page may load (see TimelineGrid); survives a visit to the viewer. */
     var newerArmed by mutableStateOf(true)
@@ -100,14 +114,31 @@ class TimelineVm(
 
     init {
         paged.loadMore()
-        reloadMemories()
+        if (day == null) reloadMemories()
     }
 
+    /** While the list loads again: where it was. It shows nothing until that place is found. */
+    internal var place by mutableStateOf<Place?>(null)
+        private set
+
     /** What the list shows, newest first, without what was deleted meanwhile. */
-    fun items(deleted: Set<Long>): List<Item> = timelineItems(jumpedTo != null, shownNewer, paged.items, deleted)
+    fun items(deleted: Set<Long>): List<Item> = if (place != null) emptyList() else timelineItems(jumpedTo != null, shownNewer, paged.items, deleted)
 
     fun showNewer(items: List<Item>) {
         shownNewer = items
+    }
+
+    /** The list for the viewer: after a jump it goes on in both directions, like the grid. */
+    val viewerSource: ViewerSource get() = if (jumpedTo == null) paged else jumpedSource
+
+    private val jumpedSource = object : ViewerSource {
+        override val items get() = timelineItems(true, this@TimelineVm.newer.items, paged.items, emptySet())
+        override val loading get() = paged.loading
+        override val error get() = paged.error
+        override val hasMore get() = paged.hasMore
+        override fun loadMore() = paged.loadMore()
+        override val newer get() = this@TimelineVm.newer
+        override fun shown() = showNewer(this@TimelineVm.newer.items)
     }
 
     fun reloadMemories() {
@@ -122,6 +153,11 @@ class TimelineVm(
     fun jump(year: Int?) {
         jumpedTo = jumpTarget(year, years, LocalDate.now().year)
         before = jumpedTo?.let(::yearEnd)
+        restart()
+    }
+
+    private fun restart() {
+        place = null
         newer.reset()
         shownNewer = emptyList()
         newerArmed = true
@@ -129,8 +165,25 @@ class TimelineVm(
         paged.reload()
     }
 
-    /** Load again from where the list is (something changed on the server). */
-    fun reload() = jump(jumpedTo)
+    /**
+     * Load again (something changed on the server) and stay at the picture [lastViewed], or at
+     * the first one on screen, or at the nearest one that is still part of the timeline.
+     */
+    fun reload(lastViewed: Long?, firstVisible: Int, unknown: String) {
+        // Again before the place was found: still the same place
+        val here = place ?: placeOf(items(emptySet()), lastViewed, firstVisible, jumpedTo != null, unknown)
+        if (here != null) {
+            before = placeStart(here.at)
+            jumpedTo = here.at.taken?.year
+        }
+        restart()
+        place = here
+    }
+
+    fun placeFound() {
+        place = null
+        jumpShown = jumpId
+    }
 
     /** Pictures that left this list. */
     fun remove(fileIds: Set<Long>) {
@@ -149,27 +202,52 @@ fun TimelineScreen(
 ) {
     val app = LocalApp.current
     val vm: TimelineVm = viewModel { TimelineVm(app.api, loadedForVersion = app.privateVersion) }
-    // Locked or unlocked, sensitive mode changed: other pictures are visible now. Only a real
-    // change reloads; coming back from the viewer must leave the list (and its scroll) alone.
-    val privateVersion = app.privateVersion
-    LaunchedEffect(privateVersion) {
-        if (privateVersion != vm.loadedForVersion) {
-            vm.loadedForVersion = privateVersion
-            vm.reload()
-            vm.reloadMemories()
-        }
-    }
     TimelineGrid(
         vm = vm,
         selection = selection,
         gridState = gridState,
         bottomPadding = bottomPadding,
         columnsKey = "timeline",
+        onReload = { vm.reloadMemories() },
         empty = stringResource(R.string.timeline_empty),
     ) {
         TopLine(onAccount)
-        if (vm.jumpedTo == null && vm.memories.isNotEmpty()) {
+        if (vm.startsToday && vm.memories.isNotEmpty()) {
             OnThisDay(vm.memories) { memory -> app.open(memory.items, memory.items.first()) }
+        }
+    }
+}
+
+/** The timeline starting at one day, on its own screen (from a picture's info). */
+@Composable
+fun DayScreen(date: LocalDate) {
+    val app = LocalApp.current
+    val vm: TimelineVm = viewModel(key = "day-$date") { TimelineVm(app.api, loadedForVersion = app.privateVersion, day = date) }
+    val selection = remember { Selection() }
+    val gridState = rememberLazyGridState()
+    SelectionScaffold(selection, vm.items(app.deleted)) { bottom ->
+        // The title stays: the list opens at the day, with later pictures above it
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = app.back) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back), tint = glimpse.text)
+                }
+                Text(
+                    if (vm.before == dayEnd(date)) longDate(date.atStartOfDay()) else stringResource(R.string.tab_timeline),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = glimpse.text,
+                    maxLines = 1,
+                )
+                SensitiveShield()
+            }
+            TimelineGrid(
+                vm = vm,
+                selection = selection,
+                gridState = gridState,
+                bottomPadding = bottom,
+                columnsKey = "day",
+                empty = stringResource(R.string.timeline_empty),
+            ) {}
         }
     }
 }

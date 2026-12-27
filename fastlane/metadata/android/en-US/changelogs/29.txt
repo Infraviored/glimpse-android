@@ -1,0 +1,3 @@
+- Turning the phone keeps your place in the timeline
+- Swiping in full screen goes on in both directions, also after a jump to a year
+- Back from full screen, the timeline is at the picture you saw last

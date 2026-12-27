@@ -24,8 +24,9 @@ fun StatusScrim(modifier: Modifier = Modifier) {
             .height(top + 14.dp)
             .background(
                 Brush.verticalGradient(
-                    0f to glimpse.background.copy(alpha = 0.94f),
-                    0.72f to glimpse.background.copy(alpha = 0.8f),
+                    // Solid behind the clock: headings scrolling there do not run into it
+                    0f to glimpse.background,
+                    top / (top + 14.dp) to glimpse.background,
                     1f to Color.Transparent,
                 ),
             ),

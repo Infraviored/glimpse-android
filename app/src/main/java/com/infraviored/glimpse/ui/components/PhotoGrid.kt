@@ -71,6 +71,7 @@ import com.infraviored.glimpse.ui.Section
 import com.infraviored.glimpse.ui.photoElement
 import com.infraviored.glimpse.ui.theme.glimpse
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 
 /** Which pictures are chosen for an action; empty means not selecting. */
 class Selection(initial: Set<Long> = emptySet()) {
@@ -126,10 +127,13 @@ fun PhotoGrid(
                 if (!loading) app.lastViewed = null
                 return@LaunchedEffect
             }
-            app.lastViewed = null
+            // Composed anew on return, the grid has no layout yet. The target is dropped only once
+            // the scrolling is done: dropping it ends this effect.
+            snapshotFlow { state.layoutInfo.visibleItemsInfo.isNotEmpty() }.first { it }
             val info = state.layoutInfo
             val shown = info.visibleItemsInfo.firstOrNull { it.key == targetId }
             if (shown != null && shown.offset.y >= info.viewportStartOffset && shown.offset.y + shown.size.height <= info.viewportEndOffset) {
+                app.lastViewed = null
                 return@LaunchedEffect
             }
             state.scrollToItem(itemIndex)
@@ -137,6 +141,7 @@ fun PhotoGrid(
             if (height > 0) {
                 state.scrollBy(-height / 3f)
             }
+            app.lastViewed = null
         }
     }
     val haptics = LocalHapticFeedback.current

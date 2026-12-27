@@ -1,0 +1,3 @@
+- Beim Drehen des Handys bleibt die Zeitleiste an ihrer Stelle
+- Im Vollbild lässt sich in beide Richtungen ohne Ende weiterwischen, auch nach einem Sprung zu einem Jahr
+- Zurück aus dem Vollbild steht die Zeitleiste beim zuletzt gezeigten Bild

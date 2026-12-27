@@ -71,6 +71,9 @@ fun TimelineGrid(
     bottomPadding: Dp,
     columnsKey: String,
     empty: String? = null,
+    /** When this goes up, other pictures are visible now (private area, hidden folders, ...): the list loads again. */
+    version: Int = LocalApp.current.privateVersion,
+    onReload: () -> Unit = {},
     header: @Composable ColumnScope.() -> Unit,
 ) {
     val app = LocalApp.current
@@ -81,6 +84,31 @@ fun TimelineGrid(
     val items = vm.items(app.deleted)
     val sections = remember(items) { byMonth(items, unknown) }
     LaunchedEffect(paged.lastPage) { vm.rememberYears() }
+
+    // Only a real change reloads; coming back from the viewer must leave the list alone. The
+    // list never ends up anywhere else than at the picture last seen, or right next to it.
+    LaunchedEffect(version) {
+        if (version != vm.loadedForVersion) {
+            vm.loadedForVersion = version
+            vm.reload(app.lastViewed?.takeIf { it.gridKey == columnsKey }?.fileId, gridState.firstVisibleItemIndex, unknown)
+            app.lastViewed = null
+            onReload()
+        }
+    }
+    LaunchedEffect(vm.place, paged.items, paged.loading) {
+        val place = vm.place ?: return@LaunchedEffect
+        if (paged.loading || paged.error != null) return@LaunchedEffect
+        val older = timelineItems(false, emptyList(), paged.items, app.deleted)
+        if (paged.hasMore && !place.reachedBy(older)) {
+            paged.loadMore()
+            return@LaunchedEffect
+        }
+        place.findIn(older)?.let {
+            val index = anchorIndex(emptyList(), paged.items, app.deleted, it.fileId, unknown)
+            gridState.requestScrollToItem(index, -gridState.layoutInfo.viewportSize.height / 3)
+        }
+        vm.placeFound()
+    }
 
     // The year of the pictures at the top of the screen, for the scrubber's resting label
     val visibleYear by remember(sections) {
@@ -109,20 +137,11 @@ fun TimelineGrid(
             val visible = gridState.layoutInfo.visibleItemsInfo
             val photo = visible.firstOrNull { it.contentType == "photo" && it.key is Long }
             val anchorKey = (photo?.key as? Long) ?: fallbackAnchor(vm.shownNewer, paged.items, app.deleted)
+                ?: added.firstOrNull { it.fileId !in app.deleted }?.fileId // nothing older is left: next to where it was
             val index = if (anchorKey != null) anchorIndex(added, paged.items, app.deleted, anchorKey, unknown) else -1
             if (index >= 0) {
-                // Exactly in place: the item at the top of the screen (say the year band right
-                // after a jump) and its offset, when it is still the same distance above the
-                // picture – true for a year band or heading the new pictures do not merge into,
-                // never for the header, which gets the new pictures right below it
-                val top = visible.firstOrNull()
-                val topIndex = top?.key?.let { anchorIndex(added, paged.items, app.deleted, it, unknown) } ?: -1
-                if (top != null && photo != null && topIndex >= 0 && index - topIndex == photo.index - top.index) {
-                    gridState.requestScrollToItem(topIndex, gridState.firstVisibleItemScrollOffset)
-                } else {
-                    val offset = if (photo != null && photo.index == gridState.firstVisibleItemIndex) gridState.firstVisibleItemScrollOffset else 0
-                    gridState.requestScrollToItem(index, offset)
-                }
+                // Exactly where it is on screen, wherever that is
+                gridState.requestScrollToItem(index, -(photo?.offset?.y ?: 0))
             }
         }
         vm.showNewer(added)
@@ -148,7 +167,7 @@ fun TimelineGrid(
     }
     LaunchedEffect(vm.jumpedTo) {
         if (vm.jumpedTo == null) return@LaunchedEffect
-        snapshotFlow { vm.newerArmed && paged.loaded && !newer.loading && newer.hasMore && newer.error == null && gridState.firstVisibleItemIndex < 40 }
+        snapshotFlow { vm.place == null && vm.newerArmed && paged.loaded && !newer.loading && newer.hasMore && newer.error == null && gridState.firstVisibleItemIndex < 40 }
             .collect {
                 if (it) {
                     vm.newerArmed = false
@@ -161,9 +180,9 @@ fun TimelineGrid(
         PhotoGrid(
             sections = sections,
             selection = selection,
-            onOpen = { app.open(items, it, viewerSource(vm.jumpedTo != null, paged), gridKey = columnsKey) },
+            onOpen = { app.open(items, it, vm.viewerSource, gridKey = columnsKey) },
             state = gridState,
-            loading = paged.loading,
+            loading = paged.loading || (vm.place != null && paged.error == null),
             error = paged.error,
             onRetry = { paged.loadMore() },
             hasMore = paged.hasMore,

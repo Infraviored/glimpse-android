@@ -137,19 +137,8 @@ fun PersonScreen(id: String) {
     val app = LocalApp.current
     val context = LocalContext.current
     val vm: PersonVm = viewModel(key = "person-$id") { PersonVm(app.api, id) }
-    val timeline: TimelineVm = viewModel(key = "person-timeline-$id") { TimelineVm(app.api, person = id) }
+    val timeline: TimelineVm = viewModel(key = "person-timeline-$id") { TimelineVm(app.api, person = id, loadedForVersion = app.version) }
     val version = app.version
-    val privateVersion = app.privateVersion
-    var lastVersion by remember { mutableIntStateOf(version) }
-    var lastPrivateVersion by remember { mutableIntStateOf(privateVersion) }
-    LaunchedEffect(version, privateVersion) {
-        if (version != lastVersion || privateVersion != lastPrivateVersion) {
-            lastVersion = version
-            lastPrivateVersion = privateVersion
-            vm.loadPerson()
-            timeline.reload()
-        }
-    }
     val items = timeline.items(app.deleted)
     val selection = remember { Selection() }
     val gridState = rememberLazyGridState()
@@ -179,6 +168,8 @@ fun PersonScreen(id: String) {
             gridState = gridState,
             bottomPadding = bottom,
             columnsKey = "person",
+            version = version,
+            onReload = { vm.loadPerson() },
         ) {
             IconButton(onClick = app.back, modifier = Modifier.padding(4.dp)) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back), tint = glimpse.text)
